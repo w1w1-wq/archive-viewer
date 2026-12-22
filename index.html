@@ -1,0 +1,5536 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Архив Чатов — Локальный просмотрщик</title>
+  <style>
+:root {
+  --bg-app: #0d1117;
+  --bg-sidebar: #131922;
+  --bg-surface: #1b2330;
+  --bg-surface-hover: #232d3d;
+  --bg-input: #0f141c;
+  --bg-msg-in: #1b2330;
+  --bg-msg-out: #1d3557;
+  --bg-code: #0b0f14;
+
+  --border: #263042;
+  --text-main: #e6edf3;
+  --text-muted: #93a1b5;
+  --text-soft: #6f7f96;
+
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --danger: #f87171;
+  --mark-bg: #f59e0b;
+  --mark-text: #111827;
+
+  /* Цвета источников */
+  --src-telegram: #2aabee;
+  --src-chatgpt: #10a37f;
+  --src-claude: #d97757;
+  --src-gemini: #8ab4f8;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Тонкие скроллбары */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b374b;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4a64;
+}
+
+/* Общий каркас */
+.app-shell {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* === ЛЕВАЯ ПАНЕЛЬ === */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--src-telegram), var(--src-chatgpt));
+  flex-shrink: 0;
+}
+
+.brand h1 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Кнопки */
+.btn {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  transition: background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--bg-surface-hover);
+}
+
+.btn-sm {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  border-color: var(--border);
+  background: var(--bg-surface);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover {
+  color: var(--text-main);
+  background: var(--bg-surface);
+}
+
+.btn-danger:hover {
+  color: var(--danger);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* Поиск */
+.search-box {
+  position: relative;
+  padding: 10px 14px 8px;
+}
+
+.search-box input,
+.catalog-search-wrap input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 30px 9px 11px;
+  color: var(--text-main);
+  font-size: 13px;
+  outline: none;
+}
+
+.search-box input:focus,
+.catalog-search-wrap input:focus {
+  border-color: var(--accent);
+}
+
+.search-clear {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-44%);
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.search-clear:hover {
+  color: var(--text-main);
+}
+
+/* Вкладки разделов */
+.view-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 0 14px 8px;
+}
+
+.tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tab-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+
+.tab-btn.active {
+  background: var(--bg-surface);
+  border-color: var(--border);
+  color: var(--text-main);
+}
+
+/* Фильтры источников */
+.source-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chip {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.chip:hover {
+  color: var(--text-main);
+}
+
+.chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.chip-telegram.active {
+  background: var(--src-telegram);
+  border-color: var(--src-telegram);
+  color: #081822;
+}
+
+.chip-chatgpt.active {
+  background: var(--src-chatgpt);
+  border-color: var(--src-chatgpt);
+  color: #051f18;
+}
+
+.chip-claude.active {
+  background: var(--src-claude);
+  border-color: var(--src-claude);
+  color: #1f0e08;
+}
+
+.chip-gemini.active {
+  background: var(--src-gemini);
+  border-color: var(--src-gemini);
+  color: #0a1730;
+}
+
+/* Список чатов */
+.chat-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.sidebar-empty {
+  color: var(--text-soft);
+  font-size: 13px;
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.chat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 4px;
+  transition: background 0.12s ease;
+}
+
+.chat-item:hover {
+  background: var(--bg-surface);
+}
+
+.chat-item.active {
+  background: var(--bg-surface-hover);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.chat-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-item-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-item-date {
+  font-size: 11px;
+  color: var(--text-soft);
+  flex-shrink: 0;
+}
+
+.chat-item-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-item-preview {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-count {
+  margin-left: auto;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Бейджи источников */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  background: var(--bg-surface-hover);
+  color: var(--text-main);
+}
+
+.badge-telegram { background: rgba(42, 171, 238, 0.18); color: var(--src-telegram); }
+.badge-chatgpt  { background: rgba(16, 163, 127, 0.18); color: var(--src-chatgpt); }
+.badge-claude   { background: rgba(217, 119, 87, 0.18); color: var(--src-claude); }
+.badge-gemini   { background: rgba(138, 180, 248, 0.18); color: var(--src-gemini); }
+
+/* Футер сайдбара */
+.sidebar-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.privacy-note {
+  color: var(--text-soft);
+  font-size: 10.5px;
+}
+
+/* === ПРАВАЯ ОБЛАСТЬ === */
+.main-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+/* Стартовый экран */
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+.drop-zone {
+  max-width: 540px;
+  width: 100%;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sidebar);
+  padding: 40px 32px;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.drop-zone.drag-active {
+  border-color: var(--accent);
+  background: #172235;
+}
+
+.drop-icon {
+  font-size: 42px;
+  margin-bottom: 12px;
+}
+
+.drop-zone h2 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.drop-subtitle {
+  color: var(--text-muted);
+  margin-bottom: 20px;
+}
+
+.drop-subtitle code {
+  background: var(--bg-surface);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.drop-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.drop-hint {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+/* Окно чата и каталога */
+.chat-view,
+.catalog-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.chat-header-info {
+  min-width: 0;
+}
+
+.chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-header h2 {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.catalog-search-wrap {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+/* Лента сообщений */
+.messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msg {
+  max-width: 78%;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-msg-in);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: flex-start;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.msg-out {
+  align-self: flex-end;
+  background: var(--bg-msg-out);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.msg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.msg-author {
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.msg-date {
+  color: var(--text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.msg-reply {
+  border-left: 3px solid var(--accent);
+  padding: 3px 8px;
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.msg-text {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.msg-text a {
+  color: #60a5fa;
+  text-decoration: underline;
+}
+
+.msg-media {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Блок кода внутри сообщений */
+.code-block {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-family: "Cascadia Code", Consolas, "Fira Code", monospace;
+  font-size: 12.5px;
+  overflow-x: auto;
+  white-space: pre;
+  color: #d1e3ff;
+}
+
+/* Размышления Claude */
+.thinking-box {
+  background: rgba(217, 119, 87, 0.08);
+  border: 1px solid rgba(217, 119, 87, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.thinking-box summary {
+  cursor: pointer;
+  color: var(--src-claude);
+  font-weight: 600;
+}
+
+/* Переключатель веток ChatGPT */
+.branch-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.branch-btn {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  border-radius: 5px;
+  padding: 1px 7px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.branch-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Подсветка совпадений */
+mark.search-hit {
+  background: var(--mark-bg);
+  color: var(--mark-text);
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.load-more-bar {
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+  background: var(--bg-sidebar);
+}
+
+/* Каталог ссылок / кода / файлов */
+.catalog-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.catalog-card {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.catalog-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.catalog-card-link {
+  color: #60a5fa;
+  font-weight: 600;
+  word-break: break-all;
+  text-decoration: none;
+}
+
+.catalog-card-link:hover {
+  text-decoration: underline;
+}
+
+.catalog-card-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Оверлей drag & drop */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(13, 17, 23, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.drop-overlay-card {
+  border: 2px dashed var(--accent);
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-lg);
+  padding: 44px 56px;
+  text-align: center;
+}
+
+.drop-overlay-icon {
+  font-size: 48px;
+  margin-bottom: 10px;
+}
+
+/* Уведомление */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 120;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+
+/* Адаптация под узкое окно */
+@media (max-width: 820px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: 46vh 54vh;
+  }
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .msg {
+    max-width: 92%;
+  }
+  .catalog-search-wrap {
+    width: 150px;
+  }
+}
+/* === КНОПКА ПРИВАТНОСТИ И ПАНЕЛЬ ДУБЛИКАТОВ === */
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.privacy-toggle.active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.privacy-toggle.active:hover {
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
+}
+
+.secret-masked-link {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px dashed rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: "Cascadia Code", Consolas, "Fira Code", monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.catalog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.media-audit-panel {
+  margin: 14px 20px 0;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 46vh;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.audit-head h3 {
+  font-size: 14px;
+}
+
+.audit-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+
+.audit-stat {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.audit-stat-label {
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.audit-stat-val {
+  font-size: 15px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.audit-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.audit-dup-group {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.audit-dup-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fbbf24;
+}
+
+.audit-file-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 0;
+  word-break: break-all;
+}
+
+.audit-file-size {
+  flex-shrink: 0;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* === ШПАРГАЛКА НА СТАРТОВОМ ЭКРАНЕ === */
+.empty-state {
+  overflow-y: auto;
+}
+
+.drop-zone {
+  margin: auto;
+}
+
+.export-guide {
+  margin-top: 18px;
+  text-align: left;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.export-guide summary {
+  cursor: pointer;
+  color: var(--text-main);
+  font-weight: 600;
+  list-style-position: inside;
+  user-select: none;
+}
+
+.export-guide[open] summary {
+  margin-bottom: 10px;
+}
+
+.export-guide-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  line-height: 1.45;
+}
+
+.export-guide-list strong {
+  color: var(--text-main);
+}
+
+.export-guide-list code {
+  background: var(--bg-surface);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--text-main);
+}
+
+.export-guide-note {
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: var(--text-soft);
+}
+/* === ЭЛИТНЫЙ ВИЗУАЛ, ФИЛЬТРЫ, ЛИПКИЕ ДАТЫ И ЛАЙТБОКС === */
+:root {
+  --bg-app: #0c0e13;
+  --bg-sidebar: #11141c;
+  --bg-surface: #171b26;
+  --bg-input: #0e1118;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+}
+
+body {
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+.chat-header {
+  background: rgba(17, 20, 28, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+/* Тёмные поля фильтров авторов и дат */
+.extra-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.filter-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.filter-row select,
+.filter-dates input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.filter-row select:hover,
+.filter-dates input:hover,
+.filter-row select:focus,
+.filter-dates input:focus {
+  border-color: var(--border-strong);
+  background: #141822;
+}
+
+.filter-dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.date-sep {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+/* Более аккуратная ширина и ритм ленты сообщений */
+.messages-container {
+  scroll-behavior: smooth;
+}
+
+.messages-container > .msg {
+  max-width: min(760px, 84%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+.msg-media img {
+  cursor: zoom-in;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.msg-media img:hover {
+  transform: scale(1.01);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* Липкий разделитель дат в ленте */
+.date-divider {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  align-self: center;
+  margin: 10px 0 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(23, 27, 38, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+/* Лайтбокс для просмотра фото на весь экран */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(7, 9, 13, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lightbox.hidden {
+  display: none;
+}
+
+.lightbox-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 1280px);
+  max-height: 90vh;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: calc(90vh - 54px);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  border: 1px solid var(--border-strong);
+  object-fit: contain;
+  background: #0b0d12;
+}
+
+.lightbox-caption {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+  max-width: 80vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lightbox-close,
+.lightbox-nav {
+  position: fixed;
+  background: rgba(23, 27, 38, 0.82);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  border-radius: 999px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.lightbox-close:hover,
+.lightbox-nav:hover {
+  background: rgba(45, 53, 74, 0.95);
+  transform: scale(1.06);
+}
+
+.lightbox-close {
+  top: 18px;
+  right: 20px;
+  width: 38px;
+  height: 38px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.lightbox-nav {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.lightbox-nav:hover {
+  transform: translateY(-50%) scale(1.06);
+}
+
+.lightbox-prev { left: 18px; }
+.lightbox-next { right: 18px; }
+
+.lightbox-nav.hidden {
+  display: none;
+}
+/* === КОМАНДНАЯ ПАЛИТРА (CTRL + K) === */
+.cmd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 24px;
+  background: rgba(7, 9, 13, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.cmd-overlay.hidden {
+  display: none;
+}
+
+.cmd-card {
+  width: min(560px, 100%);
+  background: rgba(17, 20, 28, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cmd-icon {
+  color: var(--text-soft);
+  font-size: 15px;
+  user-select: none;
+}
+
+.cmd-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-main);
+  font-size: 14px;
+}
+
+.cmd-kbd,
+.cmd-footer kbd {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: inherit;
+}
+
+.cmd-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cmd-section {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+  padding: 6px 10px 4px;
+}
+
+.cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-main);
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+
+.cmd-item:hover,
+.cmd-item.active {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.cmd-item-sub {
+  font-size: 11.5px;
+  color: var(--text-soft);
+  flex-shrink: 0;
+}
+
+.cmd-empty {
+  padding: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.cmd-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-soft);
+  background: rgba(12, 14, 19, 0.6);
+}
+/* === ЧИПЫ ПОДКЛЮЧЁННЫХ ПАПОК (УДАЛЕНИЕ ПО ОДНОЙ) === */
+.folder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 14px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 6px 3px 9px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.folder-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.folder-chip-remove {
+  background: transparent;
+  border: none;
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 3px;
+  border-radius: 999px;
+}
+
+.folder-chip-remove:hover {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+}
+</style>
+</head>
+<body>
+  <!-- Полноэкранная шторка при перетаскивании файлов -->
+  <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <div class="drop-overlay-icon">📂</div>
+      <h2>Отпусти файлы здесь</h2>
+      <p>Telegram JSON/HTML, ChatGPT, Claude или Gemini Takeout</p>
+    </div>
+  </div>
+
+  <!-- Скрытые input для выбора файлов и папок -->
+  <input id="fileInput" type="file" accept=".json,.html,.htm,application/json,text/html" multiple hidden>
+  <input id="folderInput" type="file" webkitdirectory multiple hidden>
+
+  <div class="app-shell">
+    <!-- ЛЕВАЯ ПАНЕЛЬ -->
+    <aside class="sidebar">
+      <header class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand">
+            <span class="brand-dot"></span>
+            <h1>Архив Чатов</h1>
+          </div>
+          <button
+            id="btnTogglePrivacy"
+            class="btn btn-ghost btn-sm privacy-toggle"
+            type="button"
+            aria-pressed="false"
+            title="Скрыть API-ключи, токены и пароли при просмотре, копировании и экспорте"
+          >🔓 Секреты</button>
+        </div>
+        <div class="header-actions">
+          <button id="btnAddFiles" class="btn btn-primary btn-sm" title="Добавить JSON или HTML-файлы">+ Файлы</button>
+          <button id="btnAddFolder" class="btn btn-ghost btn-sm" title="Выбрать папку экспорта целиком">Папка</button>
+          <button id="btnClearAll" class="btn btn-ghost btn-sm btn-danger" title="Очистить загруженные данные">Очистить</button>
+        </div>
+      </header>
+
+      <!-- Глобальный поиск -->
+      <div class="search-box">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Поиск"
+          autocomplete="off"
+        >
+        <button id="btnClearSearch" class="search-clear hidden" aria-label="Очистить поиск">×</button>
+      </div>
+<!-- Подключённые папки (удаление по одной) -->
+      <div id="folderChips" class="folder-chips hidden"></div>
+
+      <!-- Переключатель разделов -->
+      <nav id="viewTabs" class="view-tabs" aria-label="Разделы">
+        <button class="tab-btn active" data-view="chats">Чаты</button>
+        <button class="tab-btn" data-view="links">Ссылки</button>
+        <button class="tab-btn" data-view="code">Код</button>
+        <button class="tab-btn" data-view="files">Файлы</button>
+      </nav>
+
+      <!-- Фильтр по источникам -->
+      <div id="sourceFilters" class="source-filters">
+        <button class="chip active" data-source="all">Все</button>
+        <button class="chip chip-telegram" data-source="telegram">Telegram</button>
+        <button class="chip chip-chatgpt" data-source="chatgpt">ChatGPT</button>
+        <button class="chip chip-claude" data-source="claude">Claude</button>
+        <button class="chip chip-gemini" data-source="gemini">Gemini</button>
+      </div>
+
+      <!-- Фильтр по автору и диапазону дат -->
+      <div id="extraFilters" class="extra-filters">
+        <div class="filter-row">
+          <select id="authorFilter" aria-label="Фильтр по автору" title="Фильтр по автору">
+            <option value="all">Все авторы</option>
+          </select>
+          <button id="btnResetFilters" class="btn btn-ghost btn-sm hidden" type="button" title="Сбросить фильтры по автору и дате">Сброс</button>
+        </div>
+        <div class="filter-dates">
+          <input id="dateFromFilter" type="date" aria-label="Дата от" title="Показать сообщения начиная с даты">
+          <span class="date-sep">—</span>
+          <input id="dateToFilter" type="date" aria-label="Дата до" title="Показать сообщения до даты">
+        </div>
+      </div>
+
+      <!-- Список чатов -->
+      <div id="chatList" class="chat-list">
+        <div class="sidebar-empty">
+          Пока пусто. Загрузи JSON/HTML-файлы или перетащи папку в окно.
+        </div>
+      </div>
+
+      <!-- Нижняя строка статуса -->
+      <footer class="sidebar-footer">
+        <div id="statsBar" class="stats-bar">Нет загруженных архивов</div>
+        <div class="privacy-note">Локально в браузере • файлы не отправляются в сеть</div>
+      </footer>
+    </aside>
+
+    <!-- ПРАВАЯ ОСНОВНАЯ ОБЛАСТЬ -->
+    <main id="mainPane" class="main-pane">
+      <!-- Стартовый экран / Drag & Drop -->
+      <section id="emptyState" class="empty-state">
+        <div id="dropZone" class="drop-zone">
+          <div class="drop-icon">🗄️</div>
+          <h2>Перетащи сюда выгрузки чатов</h2>
+          <p class="drop-subtitle">
+            Поддерживаются архивы <strong>Telegram Desktop</strong> (JSON и HTML),
+            <strong>ChatGPT</strong> (<code>conversations.json</code> / <code>conversations-000.json</code>),
+            <strong>Claude</strong> и <strong>Gemini Takeout</strong> (JSON и HTML).
+          </p>
+          <div class="drop-actions">
+            <button id="btnEmptyAddFiles" class="btn btn-primary">Выбрать файлы</button>
+            <button id="btnEmptyAddFolder" class="btn btn-secondary">Выбрать папку</button>
+          </div>
+          <p class="drop-hint">
+            Весь разбор идёт на твоём компьютере. HTML и скрипты из сообщений выводятся как безопасный текст.
+          </p>
+
+          <details class="export-guide">
+            <summary>Где взять выгрузку?</summary>
+            <ul class="export-guide-list">
+              <li><strong>Telegram Desktop:</strong> настройки (или меню нужного чата) → экспорт данных / истории → формат <code>JSON</code> или <code>HTML</code> (вложения по желанию).</li>
+              <li><strong>ChatGPT:</strong> настройки аккаунта → управление данными → экспорт. Из скачанного <code>.zip</code> достань <code>conversations.json</code> или файлы <code>conversations-000.json</code>.</li>
+              <li><strong>Claude:</strong> настройки аккаунта → раздел данных/конфиденциальности → экспорт. Из архива распакуй <code>conversations.json</code>.</li>
+              <li><strong>Gemini:</strong> Google Takeout → активность Gemini (в <em>Моих действиях</em>) → подойдёт <code>JSON</code> или <code>HTML</code> (<code>MyActivity.html</code>), затем распакуй архив.</li>
+            </ul>
+            <p class="export-guide-note">
+              Названия пунктов меню могут немного отличаться в зависимости от версии и языка интерфейса.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <!-- Просмотр выбранного чата -->
+      <section id="chatView" class="chat-view hidden">
+        <header class="chat-header">
+          <div class="chat-header-info">
+            <div class="chat-title-row">
+              <span id="chatSourceBadge" class="badge">Источник</span>
+              <h2 id="chatTitle">Название чата</h2>
+            </div>
+            <div id="chatMeta" class="chat-meta">0 сообщений</div>
+          </div>
+          <div class="chat-header-actions">
+            <div id="searchNavBar" class="search-nav hidden" aria-label="Навигация по совпадениям">
+              <span id="searchHitCounter" class="search-hit-counter">0 / 0</span>
+              <button id="btnSetMe" class="btn btn-ghost btn-sm hidden" type="button" title="Указать, какой ник в этом Telegram-чате ваш">Я: ?</button>
+              <button id="btnPrevHit" class="btn btn-ghost btn-sm" type="button" title="Предыдущее совпадение (Shift+Enter)">▲</button>
+              <button id="btnNextHit" class="btn btn-ghost btn-sm" type="button" title="Следующее совпадение (Enter)">▼</button>
+            </div>
+            <button id="btnExportMd" class="btn btn-secondary btn-sm" type="button">Экспорт .md</button>
+            <button id="btnDeleteChat" class="btn btn-ghost btn-sm btn-danger" type="button" title="Удалить только этот чат">Удалить</button>
+          </div>
+        </header>
+
+        <div id="messagesContainer" class="messages-container"></div>
+
+        <div id="loadMoreBar" class="load-more-bar hidden">
+          <button id="btnLoadMore" class="btn btn-secondary btn-sm">Показать ещё сообщения</button>
+        </div>
+      </section>
+
+      <!-- Каталог ссылок, кода и файлов -->
+      <section id="catalogView" class="catalog-view hidden">
+        <header class="chat-header">
+          <div class="chat-header-info">
+            <h2 id="catalogTitle">Все ссылки</h2>
+            <div id="catalogMeta" class="chat-meta">0 элементов</div>
+          </div>
+          <div class="catalog-header-actions">
+            <button id="btnAuditMedia" class="btn btn-secondary btn-sm hidden" type="button" title="Найти точные копии и самые тяжёлые локальные файлы">Проверить дубликаты</button>
+            <div class="catalog-search-wrap">
+              <input
+                id="catalogFilterInput"
+                type="search"
+                placeholder="Фильтр внутри раздела..."
+                autocomplete="off"
+              >
+            </div>
+          </div>
+        </header>
+
+        <!-- Отчёт по дубликатам и весу файлов -->
+        <div id="mediaAuditPanel" class="media-audit-panel hidden"></div>
+
+        <div id="catalogList" class="catalog-list"></div>
+      </section>
+    </main>
+  </div>
+<!-- Лайтбокс для просмотра фото -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Просмотр фото">
+    <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Закрыть">×</button>
+    <button id="lightboxPrev" class="lightbox-nav lightbox-prev hidden" type="button" aria-label="Предыдущее фото">‹</button>
+    <div class="lightbox-stage">
+      <img id="lightboxImg" class="lightbox-img" alt="Просмотр изображения">
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+    <button id="lightboxNext" class="lightbox-nav lightbox-next hidden" type="button" aria-label="Следующее фото">›</button>
+  </div>
+
+  <!-- Командная палитра (Ctrl + K) -->
+  <div id="cmdPalette" class="cmd-overlay hidden" role="dialog" aria-modal="true" aria-label="Командная палитра">
+    <div class="cmd-card">
+      <div class="cmd-input-wrap">
+        <span class="cmd-icon">⌘</span>
+        <input id="cmdInput" type="text" placeholder="Поиск чата или команды..." autocomplete="off">
+        <span class="cmd-kbd">Esc</span>
+      </div>
+      <div id="cmdList" class="cmd-list" role="listbox"></div>
+      <div class="cmd-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> выбор</span>
+        <span><kbd>Enter</kbd> открыть</span>
+        <span><kbd>Ctrl</kbd>+<kbd>K</kbd> закрыть</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+(() => {
+  'use strict';
+
+  const PAGE_SIZE = 100;
+  const CODE_FENCE = '\x60\x60\x60';
+
+  const DB_NAME = 'ArchiveViewerDB';
+  const DB_VERSION = 1;
+  const STORE_CHATS = 'chats';
+  const STORE_META = 'meta';
+
+  const SOURCE_LABELS = {
+    telegram: 'Telegram',
+    chatgpt: 'ChatGPT',
+    claude: 'Claude',
+    gemini: 'Gemini'
+  };
+
+  const MONTH_MAP = {
+    jan: 0, january: 0,
+    feb: 1, february: 1,
+    mar: 2, march: 2,
+    apr: 3, april: 3,
+    may: 4,
+    jun: 5, june: 5,
+    jul: 6, july: 6,
+    aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9,
+    nov: 10, november: 10,
+    dec: 11, december: 11,
+    'янв': 0, 'январь': 0, 'января': 0,
+    'фев': 1, 'февр': 1, 'февраль': 1, 'февраля': 1,
+    'мар': 2, 'март': 2, 'марта': 2,
+    'апр': 3, 'апрель': 3, 'апреля': 3,
+    'май': 4, 'мая': 4,
+    'июн': 5, 'июнь': 5, 'июня': 5,
+    'июл': 6, 'июль': 6, 'июля': 6,
+    'авг': 7, 'август': 7, 'августа': 7,
+    'сен': 8, 'сент': 8, 'сентябрь': 8, 'сентября': 8,
+    'окт': 9, 'октябрь': 9, 'октября': 9,
+    'ноя': 10, 'нояб': 10, 'ноябрь': 10, 'ноября': 10,
+    'дек': 11, 'декабрь': 11, 'декабря': 11
+  };
+
+  const TZ_OFFSETS_MIN = {
+    UTC: 0, GMT: 0, Z: 0,
+    MSK: 180, EET: 120, EEST: 180,
+    CET: 60, CEST: 120,
+    EST: -300, EDT: -240,
+    CST: -360, CDT: -300,
+    MST: -420, MDT: -360,
+    PST: -480, PDT: -420
+  };
+
+  const DANGEROUS_HTML_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'IMG', 'IFRAME', 'SVG', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE'
+  ]);
+
+  const BLOCK_HTML_TAGS = new Set([
+    'P', 'DIV', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'TR'
+  ]);
+
+  // === СОСТОЯНИЕ ПРИЛОЖЕНИЯ ===
+  const state = {
+    chats: new Map(),         // uid -> chat object
+    mediaFiles: new Map(),    // normalized relative path -> File
+    objectUrls: [],           // созданные blob URL (для очистки памяти)
+    view: 'chats',            // 'chats' | 'links' | 'code' | 'files'
+    sourceFilter: 'all',      // 'all' | 'telegram' | 'chatgpt' | 'claude' | 'gemini'
+    authorFilter: 'all',      // 'all' | exact author name
+    dateFrom: '',             // 'YYYY-MM-DD' | ''
+    dateTo: '',               // 'YYYY-MM-DD' | ''
+    maskSecrets: false,       // режим маскировки ключей/токенов/паролей
+    searchQuery: '',
+    catalogFilter: '',
+    selectedChatUid: null,
+    windowStart: 0,           // начало скользящего окна сообщений
+    windowEnd: PAGE_SIZE,     // конец скользящего окна сообщений
+    catalogCache: { links: [], code: [], files: [] },
+    activeHitIndex: 0,
+    activeHitMsgId: null,
+    pendingJumpMsgId: null,
+    auditRunning: false,
+    dbReady: false
+  };
+
+  // === ССЫЛКИ НА DOM ===
+  const el = {
+    dropOverlay: document.getElementById('dropOverlay'),
+    dropZone: document.getElementById('dropZone'),
+    fileInput: document.getElementById('fileInput'),
+    folderInput: document.getElementById('folderInput'),
+    btnTogglePrivacy: document.getElementById('btnTogglePrivacy'),
+    btnAddFiles: document.getElementById('btnAddFiles'),
+    btnAddFolder: document.getElementById('btnAddFolder'),
+    btnEmptyAddFiles: document.getElementById('btnEmptyAddFiles'),
+    btnEmptyAddFolder: document.getElementById('btnEmptyAddFolder'),
+    btnClearAll: document.getElementById('btnClearAll'),
+    searchInput: document.getElementById('searchInput'),
+    btnClearSearch: document.getElementById('btnClearSearch'),
+    viewTabs: document.getElementById('viewTabs'),
+    sourceFilters: document.getElementById('sourceFilters'),
+    authorFilter: document.getElementById('authorFilter'),
+    dateFromFilter: document.getElementById('dateFromFilter'),
+    dateToFilter: document.getElementById('dateToFilter'),
+    btnResetFilters: document.getElementById('btnResetFilters'),
+    chatList: document.getElementById('chatList'),
+    statsBar: document.getElementById('statsBar'),
+    emptyState: document.getElementById('emptyState'),
+    chatView: document.getElementById('chatView'),
+    chatSourceBadge: document.getElementById('chatSourceBadge'),
+    chatTitle: document.getElementById('chatTitle'),
+    chatMeta: document.getElementById('chatMeta'),
+    searchNavBar: document.getElementById('searchNavBar'),
+    searchHitCounter: document.getElementById('searchHitCounter'),
+    btnPrevHit: document.getElementById('btnPrevHit'),
+    btnNextHit: document.getElementById('btnNextHit'),
+    btnExportMd: document.getElementById('btnExportMd'),
+    btnDeleteChat: document.getElementById('btnDeleteChat'),
+    messagesContainer: document.getElementById('messagesContainer'),
+    loadMoreBar: document.getElementById('loadMoreBar'),
+    btnLoadMore: document.getElementById('btnLoadMore'),
+    catalogView: document.getElementById('catalogView'),
+    catalogTitle: document.getElementById('catalogTitle'),
+    catalogMeta: document.getElementById('catalogMeta'),
+    btnAuditMedia: document.getElementById('btnAuditMedia'),
+    catalogFilterInput: document.getElementById('catalogFilterInput'),
+    mediaAuditPanel: document.getElementById('mediaAuditPanel'),
+    catalogList: document.getElementById('catalogList'),
+    lightbox: document.getElementById('lightbox'),
+    lightboxImg: document.getElementById('lightboxImg'),
+    lightboxCaption: document.getElementById('lightboxCaption'),
+    lightboxClose: document.getElementById('lightboxClose'),
+    lightboxPrev: document.getElementById('lightboxPrev'),
+    lightboxNext: document.getElementById('lightboxNext'),
+    cmdPalette: document.getElementById('cmdPalette'),
+    cmdInput: document.getElementById('cmdInput'),
+    cmdList: document.getElementById('cmdList'),
+    folderChips: document.getElementById('folderChips'),
+    btnSetMe: document.getElementById('btnSetMe'),
+    toast: document.getElementById('toast')
+  };
+
+  // === УТИЛИТЫ ===
+  let toastTimer = null;
+  function showToast(message) {
+    el.toast.textContent = message;
+    el.toast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.toast.classList.add('hidden');
+    }, 3800);
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Переходим к запасному способу ниже
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function simpleHash(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function safeDecodeUri(str) {
+    try {
+      return decodeURIComponent(str);
+    } catch {
+      return str;
+    }
+  }
+
+  function formatBytes(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return `${b} Б`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} КБ`;
+    if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} МБ`;
+    return `${(b / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
+  }
+
+  // === ПАРСИНГ ДАТ (JSON + HTML RU/EN + UTC/GMT) ===
+  function parseTzOffsetMinutes(tzStr) {
+    if (!tzStr) return null;
+    let s = String(tzStr).trim().toUpperCase();
+    if (s in TZ_OFFSETS_MIN) return TZ_OFFSETS_MIN[s];
+    s = s.replace(/^(?:UTC|GMT)/, '');
+    const m = s.match(/^([+-])(\d{1,2})(?::?(\d{2}))?$/);
+    if (!m) return null;
+    const sign = m[1] === '-' ? -1 : 1;
+    const hours = Number(m[2]);
+    const mins = Number(m[3] || 0);
+    if (hours > 14 || mins > 59) return null;
+    return sign * (hours * 60 + mins);
+  }
+
+  function buildDateMs(year, monthIdx, day, hour, min, sec, tzOffsetMin) {
+    if (
+      monthIdx < 0 || monthIdx > 11 ||
+      day < 1 || day > 31 ||
+      hour < 0 || hour > 23 ||
+      min < 0 || min > 59 ||
+      sec < 0 || sec > 59
+    ) {
+      return 0;
+    }
+    if (tzOffsetMin !== null) {
+      return Date.UTC(year, monthIdx, day, hour, min, sec) - tzOffsetMin * 60000;
+    }
+    return new Date(year, monthIdx, day, hour, min, sec).getTime();
+  }
+
+  function parseFlexibleDate(raw) {
+    const clean = String(raw || '')
+      .replace(/[\u00a0\u202f\u2009]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return 0;
+
+    // 1. Формат DD.MM.YYYY HH:MM(:SS)? (UTC+03:00 / EET)
+    const mNum = clean.match(
+      /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(UTC[+-]\d{1,2}(?::?\d{2})?|GMT[+-]\d{1,2}(?::?\d{2})?|[+-]\d{2}:?\d{2}|[A-Z]{1,5}))?)?\.?$/i
+    );
+    if (mNum) {
+      return buildDateMs(
+        Number(mNum[3]),
+        Number(mNum[2]) - 1,
+        Number(mNum[1]),
+        Number(mNum[4] || 0),
+        Number(mNum[5] || 0),
+        Number(mNum[6] || 0),
+        parseTzOffsetMinutes(mNum[7])
+      );
+    }
+
+    // 2. Формат «21 дек. 2026 г., 22:15:30 GMT+03:00» или «21 December 2026»
+    const mDmy = clean.match(
+      /^(\d{1,2})\s+([a-zа-яё]+)\.?\s+(\d{4})(?:\s*г\.?)?(?:[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?(?:\s*(UTC[+-]\d{1,2}(?::?\d{2})?|GMT[+-]\d{1,2}(?::?\d{2})?|[+-]\d{2}:?\d{2}|[A-Z]{1,5}))?)?\.?$/i
+    );
+    if (mDmy) {
+      const monIdx = MONTH_MAP[mDmy[2].toLowerCase()];
+      if (monIdx !== undefined) {
+        let hour = Number(mDmy[4] || 0);
+        const ampm = mDmy[7] ? mDmy[7].toUpperCase() : '';
+        if (ampm === 'PM' && hour < 12) hour += 12;
+        if (ampm === 'AM' && hour === 12) hour = 0;
+        return buildDateMs(
+          Number(mDmy[3]),
+          monIdx,
+          Number(mDmy[1]),
+          hour,
+          Number(mDmy[5] || 0),
+          Number(mDmy[6] || 0),
+          parseTzOffsetMinutes(mDmy[8])
+        );
+      }
+    }
+
+    // 3. Формат «Dec 21, 2026, 10:15:30 PM EET»
+    const mMdy = clean.match(
+      /^([a-zа-яё]+)\.?\s+(\d{1,2}),?\s+(\d{4})(?:[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?(?:\s*(UTC[+-]\d{1,2}(?::?\d{2})?|GMT[+-]\d{1,2}(?::?\d{2})?|[+-]\d{2}:?\d{2}|[A-Z]{1,5}))?)?\.?$/i
+    );
+    if (mMdy) {
+      const monIdx = MONTH_MAP[mMdy[1].toLowerCase()];
+      if (monIdx !== undefined) {
+        let hour = Number(mMdy[4] || 0);
+        const ampm = mMdy[7] ? mMdy[7].toUpperCase() : '';
+        if (ampm === 'PM' && hour < 12) hour += 12;
+        if (ampm === 'AM' && hour === 12) hour = 0;
+        return buildDateMs(
+          Number(mMdy[3]),
+          monIdx,
+          Number(mMdy[2]),
+          hour,
+          Number(mMdy[5] || 0),
+          Number(mMdy[6] || 0),
+          parseTzOffsetMinutes(mMdy[8])
+        );
+      }
+    }
+
+    // 4. Строгий ISO
+    if (/^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.test(clean)) {
+      const parsed = Date.parse(clean);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    return 0;
+  }
+
+  // === МАСКИРОВКА СЕКРЕТОВ ===
+  function maskTokenValue(val) {
+    if (!val || val.includes('••••') || val.includes('[СКРЫТО')) return val;
+    if (val.length <= 16) return '••••••••';
+    return `${val.slice(0, 4)}••••••${val.slice(-4)}`;
+  }
+
+  function maskSecrets(input) {
+    let text = String(input || '');
+    let count = 0;
+
+    const applyRule = (re, replacer) => {
+      text = text.replace(re, (...args) => {
+        const res = typeof replacer === 'function' ? replacer(...args) : replacer;
+        if (res !== args[0]) count++;
+        return res;
+      });
+    };
+
+    // 1. Приватные ключи
+    applyRule(
+      /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+      '-----BEGIN PRIVATE KEY-----\n[СКРЫТО]\n-----END PRIVATE KEY-----'
+    );
+
+    // 2. JWT
+    applyRule(
+      /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+      m => maskTokenValue(m)
+    );
+
+    // 3. Токены Telegram-ботов
+    applyRule(
+      /\b\d{7,12}:[A-Za-z0-9_-]{30,45}\b/g,
+      m => maskTokenValue(m)
+    );
+
+    // 4. OpenAI / Anthropic / GitHub / Google / Slack / AWS
+    applyRule(/\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b/g, m => maskTokenValue(m));
+    applyRule(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, m => maskTokenValue(m));
+    applyRule(/\bAIza[0-9A-Za-z_-]{30,45}\b/g, m => maskTokenValue(m));
+    applyRule(/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g, m => maskTokenValue(m));
+    applyRule(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, m => maskTokenValue(m));
+
+    // 5. Bearer-заголовки
+    applyRule(
+      /(Bearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi,
+      (full, prefix, val) => {
+        const masked = maskTokenValue(val);
+        return masked === val ? full : prefix + masked;
+      }
+    );
+
+    // 6. Пары ключ=значение / ключ: значение (латиница)
+    applyRule(
+      /(\b(?:password|passwd|pwd|api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|auth[_-]?token|bot[_-]?token|private[_-]?key|token)\s*[:=]\s*['"]?)([^\s'",;&){}\]]{6,})/gi,
+      (full, prefix, val) => {
+        if (/^(?:bearer|null|true|false|none|undefined)$/i.test(val)) return full;
+        const masked = maskTokenValue(val);
+        return masked === val ? full : prefix + masked;
+      }
+    );
+
+    // 7. Русский формат «пароль: ...» / «пароль=...»
+    applyRule(
+      /(^|[\s(,;])(пароль\s*[:=]\s*['"]?)([^\s'",;&){}\]]{4,})/gi,
+      (full, lead, prefix, val) => {
+        const masked = maskTokenValue(val);
+        return masked === val ? full : lead + prefix + masked;
+      }
+    );
+
+    return { text, count };
+  }
+
+  function displayText(str) {
+    return state.maskSecrets ? maskSecrets(str).text : String(str || '');
+  }
+  function getDisplayAuthor(chat, msg) {
+    if (!msg) return '';
+    if (chat && chat.source === 'telegram' && msg.isOut && !/\(Вы\)\s*$/i.test(msg.author)) {
+      return `${msg.author} (Вы)`;
+    }
+    return msg.author;
+  }
+
+  function syncPrivacyBtn() {
+    el.btnTogglePrivacy.classList.toggle('active', state.maskSecrets);
+    el.btnTogglePrivacy.setAttribute('aria-pressed', String(state.maskSecrets));
+    el.btnTogglePrivacy.textContent = state.maskSecrets ? '🔒 Скрыто' : '🔓 Секреты';
+  }
+
+  function countSecretsAcrossArchive() {
+    let total = 0;
+    for (const chat of state.chats.values()) {
+      for (const msg of chat.allMessages) {
+        total += maskSecrets(msg.plainText).count;
+      }
+    }
+    return total;
+  }
+
+  // === СКОЛЬЗЯЩЕЕ ОКНО СООБЩЕНИЙ ===
+  function resetWindow() {
+    state.windowStart = 0;
+    state.windowEnd = PAGE_SIZE;
+  }
+
+  function centerWindowOn(index, totalLength) {
+    const half = Math.floor(PAGE_SIZE / 2);
+    let start = Math.max(0, index - half);
+    const end = Math.min(totalLength, start + PAGE_SIZE);
+    if (end - start < PAGE_SIZE) {
+      start = Math.max(0, end - PAGE_SIZE);
+    }
+    state.windowStart = start;
+    state.windowEnd = end;
+  }
+
+  function normalizeText(str) {
+    return String(str || '').toLowerCase().replace(/ё/g, 'е');
+  }
+
+  function stemRu(word) {
+    const w = normalizeText(word);
+    if (w.length < 4) return w;
+    const suffixes = [
+      'иями', 'ями', 'ами', 'иях', 'ием', 'ией',
+      'ого', 'его', 'ому', 'ему', 'ыми', 'ими',
+      'ая', 'яя', 'ое', 'ее', 'ые', 'ие',
+      'ой', 'ей', 'ий', 'ый', 'ом', 'ем',
+      'ам', 'ям', 'ах', 'ях', 'ов', 'ев',
+      'ии', 'ия', 'ию', 'ие', 'у', 'ю', 'а', 'я', 'ы', 'и', 'е', 'о'
+    ];
+    for (const suf of suffixes) {
+      if (w.endsWith(suf) && w.length - suf.length >= 3) {
+        return w.slice(0, -suf.length);
+      }
+    }
+    return w;
+  }
+
+  function parseQueryTerms(query) {
+    const norm = normalizeText(query).trim();
+    if (!norm) return [];
+    return norm
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(raw => ({ raw, stem: stemRu(raw) }));
+  }
+
+  function tokenMatchesTerm(normToken, term) {
+    if (normToken.includes(term.raw)) return true;
+    return term.stem.length >= 3 && normToken.startsWith(term.stem);
+  }
+
+  function textMatchesTerms(normText, terms) {
+    if (!terms.length) return true;
+    let tokens = null;
+    return terms.every(term => {
+      if (normText.includes(term.raw)) return true;
+      if (term.stem.length < 3 || !normText.includes(term.stem)) return false;
+      if (!tokens) tokens = normText.match(/[a-zа-я0-9_]+/g) || [];
+      return tokens.some(tok => tok.startsWith(term.stem));
+    });
+  }
+
+  function compareMessages(a, b) {
+    if (a.date !== b.date) return a.date - b.date;
+    return (a.seq || 0) - (b.seq || 0);
+  }
+
+  function getSortedAllMessages(chat) {
+    const arr = chat.allMessages || [];
+    for (let i = 1; i < arr.length; i++) {
+      if (compareMessages(arr[i], arr[i - 1]) < 0) {
+        return [...arr].sort(compareMessages);
+      }
+    }
+    return arr;
+  }
+
+  function parseLocalDateStart(dateStr) {
+    if (!dateStr) return null;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  }
+
+  function parseLocalDateEnd(dateStr) {
+    if (!dateStr) return null;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+  }
+
+  function getMetaFilterBounds() {
+    return {
+      author: state.authorFilter,
+      fromMs: parseLocalDateStart(state.dateFrom),
+      toMs: parseLocalDateEnd(state.dateTo)
+    };
+  }
+
+  function hasMetaFilters() {
+    return state.authorFilter !== 'all' || Boolean(state.dateFrom) || Boolean(state.dateTo);
+  }
+
+  function itemMatchesBounds(author, dateMs, bounds) {
+    if (bounds.author !== 'all' && author !== bounds.author) return false;
+    if (bounds.fromMs !== null && (!dateMs || dateMs < bounds.fromMs)) return false;
+    if (bounds.toMs !== null && (!dateMs || dateMs > bounds.toMs)) return false;
+    return true;
+  }
+
+  function itemMatchesMetaFilters(author, dateMs) {
+    return itemMatchesBounds(author, dateMs, getMetaFilterBounds());
+  }
+
+  function resetMetaFilters() {
+    state.authorFilter = 'all';
+    state.dateFrom = '';
+    state.dateTo = '';
+    el.authorFilter.value = 'all';
+    el.dateFromFilter.value = '';
+    el.dateToFilter.value = '';
+    state.activeHitIndex = 0;
+  }
+
+  function sanitizeHref(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+        return parsed.href;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function formatDateTime(ms) {
+    if (!ms || Number.isNaN(ms)) return '';
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(new Date(ms));
+  }
+
+  function formatDateTimeFull(ms) {
+    if (!ms || Number.isNaN(ms)) return '';
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    }).format(new Date(ms));
+  }
+
+  function formatShortDate(ms) {
+    if (!ms || Number.isNaN(ms)) return '';
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    }).format(new Date(ms));
+  }
+
+  function formatDateKey(ms) {
+    const d = new Date(ms || Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const min = Math.floor(s / 60);
+    const rem = String(s % 60).padStart(2, '0');
+    return `${min}:${rem}`;
+  }
+
+  function parseTimestamp(value, isUnixSeconds = false) {
+    if (value == null || value === '') return 0;
+    if (isUnixSeconds) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n * 1000 : 0;
+    }
+    if (typeof value === 'number') {
+      return value > 1e12 ? value : value * 1000;
+    }
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed)) return parsed;
+    return parseFlexibleDate(value);
+  }
+
+  function truncate(str, maxLen = 90) {
+    const clean = String(str || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, maxLen - 1)}…`;
+  }
+
+  function normalizePathKey(p) {
+    return String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  }
+
+  function getMediaFile(relPath) {
+    if (!relPath) return null;
+    const key = normalizePathKey(relPath);
+    if (state.mediaFiles.has(key)) return state.mediaFiles.get(key);
+    for (const [storedKey, file] of state.mediaFiles.entries()) {
+      if (storedKey.endsWith('/' + key) || storedKey === key) return file;
+    }
+    return null;
+  }
+
+  function createObjectUrlTracked(file) {
+    const url = URL.createObjectURL(file);
+    state.objectUrls.push(url);
+    return url;
+  }
+
+  function revokeAllObjectUrls() {
+    for (const url of state.objectUrls) {
+      URL.revokeObjectURL(url);
+    }
+    state.objectUrls = [];
+  }
+
+  function getHostname(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return '';
+    }
+  }
+
+  function sanitizeFileName(name) {
+    return String(name || 'chat')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .replace(/\s+/g, '_')
+      .slice(0, 80) || 'chat';
+  }
+
+  function findMessageElementById(msgId) {
+    const idStr = String(msgId);
+    const nodes = el.messagesContainer.querySelectorAll('article.msg');
+    for (const node of nodes) {
+      if (node.dataset.msgId === idStr) return node;
+    }
+    return null;
+  }
+
+  function flashAndScrollToMessage(msgId, preferMark = false) {
+    const targetBubble = findMessageElementById(msgId);
+    if (!targetBubble) return;
+    const scrollTarget = (preferMark && targetBubble.querySelector('mark.search-hit')) || targetBubble;
+    scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    targetBubble.classList.remove('msg-flash');
+    void targetBubble.offsetWidth;
+    targetBubble.classList.add('msg-flash');
+  }
+
+  // === ХРАНИЛИЩЕ INDEXEDDB ===
+  let dbPromise = null;
+
+  function openDb() {
+    if (typeof indexedDB === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (dbPromise) return dbPromise;
+
+    dbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_CHATS)) {
+            db.createObjectStore(STORE_CHATS, { keyPath: 'uid' });
+          }
+          if (!db.objectStoreNames.contains(STORE_META)) {
+            db.createObjectStore(STORE_META, { keyPath: 'key' });
+          }
+        };
+
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            db.close();
+            dbPromise = null;
+          };
+          resolve(db);
+        };
+
+        req.onerror = () => {
+          console.warn('IndexedDB недоступна:', req.error);
+          dbPromise = null;
+          resolve(null);
+        };
+
+        req.onblocked = () => {
+          console.warn('IndexedDB заблокирована другой вкладкой');
+          dbPromise = null;
+          resolve(null);
+        };
+      } catch (err) {
+        console.warn('Ошибка открытия IndexedDB:', err);
+        dbPromise = null;
+        resolve(null);
+      }
+    });
+
+    return dbPromise;
+  }
+
+function serializeChat(chat) {
+    if (chat.chatGptTree) {
+      const tree = chat.chatGptTree;
+      return {
+        uid: chat.uid,
+        source: chat.source,
+        title: chat.title,
+        titleNorm: chat.titleNorm,
+        updatedAt: chat.updatedAt,
+        sourceFolder: chat.sourceFolder || '',
+        messages: null,
+        chatGptTree: {
+          mapping: tree.mapping,
+          rootIds: tree.rootIds,
+          childrenEntries: Array.from(tree.childrenMap.entries()),
+          branchEntries: Array.from(tree.branchSelection.entries()),
+          nodeMessageEntries: Array.from(tree.nodeMessages.entries())
+        }
+      };
+    }
+
+    return {
+      uid: chat.uid,
+      source: chat.source,
+      title: chat.title,
+      titleNorm: chat.titleNorm,
+      updatedAt: chat.updatedAt,
+      sourceFolder: chat.sourceFolder || '',
+      messages: chat.messages,
+      chatGptTree: null
+    };
+  }
+
+function deserializeChat(record) {
+    if (!record || !record.uid) return null;
+
+    if (record.chatGptTree) {
+      const rawTree = record.chatGptTree;
+      const tree = {
+        mapping: rawTree.mapping || {},
+        rootIds: Array.isArray(rawTree.rootIds) ? rawTree.rootIds : [],
+        childrenMap: new Map(Array.isArray(rawTree.childrenEntries) ? rawTree.childrenEntries : []),
+        branchSelection: new Map(Array.isArray(rawTree.branchEntries) ? rawTree.branchEntries : []),
+        nodeMessages: new Map(Array.isArray(rawTree.nodeMessageEntries) ? rawTree.nodeMessageEntries : [])
+      };
+      const activeMessages = buildChatGptActivePath(tree);
+      const allMessages = Array.from(tree.nodeMessages.values());
+      return {
+        uid: record.uid,
+        source: record.source,
+        title: record.title || 'Диалог ChatGPT',
+        titleNorm: record.titleNorm || normalizeText(record.title),
+        updatedAt: record.updatedAt || getLastActivityMs(allMessages),
+        sourceFolder: record.sourceFolder || '',
+        messages: activeMessages,
+        allMessages,
+        chatGptTree: tree
+      };
+    }
+
+    const messages = Array.isArray(record.messages) ? record.messages : [];
+    return {
+      uid: record.uid,
+      source: record.source,
+      title: record.title || 'Чат',
+      titleNorm: record.titleNorm || normalizeText(record.title),
+      updatedAt: record.updatedAt || getLastActivityMs(messages),
+      sourceFolder: record.sourceFolder || '',
+      messages,
+      allMessages: messages,
+      chatGptTree: null
+    };
+  }
+
+  async function saveChatsToDb(chats) {
+    if (!chats || !chats.length) return { ok: true };
+    try {
+      const db = await openDb();
+      if (!db) return { ok: false, reason: 'unavailable' };
+
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CHATS, 'readwrite');
+        const store = tx.objectStore(STORE_CHATS);
+        for (const chat of chats) {
+          store.put(serializeChat(chat));
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB write error'));
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB write aborted'));
+      });
+      return { ok: true };
+    } catch (err) {
+      console.warn('Не удалось сохранить чаты в IndexedDB:', err);
+      const isQuota = err && err.name === 'QuotaExceededError';
+      return { ok: false, reason: isQuota ? 'quota' : 'error' };
+    }
+  }
+
+  async function deleteChatFromDb(uid) {
+    try {
+      const db = await openDb();
+      if (!db) return false;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CHATS, 'readwrite');
+        tx.objectStore(STORE_CHATS).delete(uid);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return true;
+    } catch (err) {
+      console.warn('Не удалось удалить чат из IndexedDB:', err);
+      return false;
+    }
+  }
+
+  async function saveMetaToDb(key, value) {
+    try {
+      const db = await openDb();
+      if (!db) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_META, 'readwrite');
+        tx.objectStore(STORE_META).put({ key, value });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } catch (err) {
+      console.warn('Не удалось сохранить настройку в IndexedDB:', err);
+    }
+  }
+
+  async function clearDb() {
+    try {
+      const db = await openDb();
+      if (!db) return false;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_CHATS, STORE_META], 'readwrite');
+        tx.objectStore(STORE_CHATS).clear();
+        tx.objectStore(STORE_META).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return true;
+    } catch (err) {
+      console.warn('Не удалось очистить IndexedDB:', err);
+      return false;
+    }
+  }
+
+  async function initStorage() {
+    try {
+      const db = await openDb();
+      if (!db) {
+        state.dbReady = false;
+        renderStats();
+        return;
+      }
+
+      const [records, savedUid, savedMask] = await new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_CHATS, STORE_META], 'readonly');
+        const chatsReq = tx.objectStore(STORE_CHATS).getAll();
+        const metaUidReq = tx.objectStore(STORE_META).get('selectedChatUid');
+        const metaMaskReq = tx.objectStore(STORE_META).get('maskSecrets');
+
+        tx.oncomplete = () => {
+          resolve([
+            Array.isArray(chatsReq.result) ? chatsReq.result : [],
+            metaUidReq.result ? metaUidReq.result.value : null,
+            metaMaskReq.result ? metaMaskReq.result.value : false
+          ]);
+        };
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+
+      state.dbReady = true;
+      state.maskSecrets = Boolean(savedMask);
+      syncPrivacyBtn();
+
+      let restoredCount = 0;
+      for (const rec of records) {
+        const chat = deserializeChat(rec);
+        if (chat && !state.chats.has(chat.uid)) {
+          state.chats.set(chat.uid, chat);
+          restoredCount++;
+        }
+      }
+
+      if (restoredCount > 0) {
+        rebuildCatalog();
+        if (!state.selectedChatUid) {
+          if (savedUid && state.chats.has(savedUid)) {
+            state.selectedChatUid = savedUid;
+          } else {
+            const sorted = Array.from(state.chats.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+            state.selectedChatUid = sorted[0].uid;
+          }
+          resetWindow();
+        }
+        renderAll();
+        showToast(`Восстановлено из памяти браузера: ${restoredCount} чатов`);
+      } else {
+        renderStats();
+      }
+    } catch (err) {
+      console.warn('Ошибка чтения из IndexedDB:', err);
+      state.dbReady = false;
+      renderStats();
+    }
+  }
+
+  // === ПРОВЕРКА ДУБЛИКАТОВ И ТЯЖЁЛЫХ ЛОКАЛЬНЫХ ФАЙЛОВ ===
+  async function sha256Hex(file) {
+    const buf = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    const arr = new Uint8Array(digest);
+    let hex = '';
+    for (let i = 0; i < arr.length; i++) {
+      hex += arr[i].toString(16).padStart(2, '0');
+    }
+    return hex;
+  }
+
+  async function areFilesIdenticalChunked(fileA, fileB) {
+    if (fileA.size !== fileB.size) return false;
+    const CHUNK = 256 * 1024;
+    for (let offset = 0; offset < fileA.size; offset += CHUNK) {
+      const end = Math.min(offset + CHUNK, fileA.size);
+      const a = new Uint8Array(await fileA.slice(offset, end).arrayBuffer());
+      const b = new Uint8Array(await fileB.slice(offset, end).arrayBuffer());
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+      }
+    }
+    return true;
+  }
+
+  async function runMediaAudit() {
+    if (state.auditRunning) return;
+    const panel = el.mediaAuditPanel;
+    panel.classList.remove('hidden');
+    panel.replaceChildren();
+
+    const entries = Array.from(state.mediaFiles.entries()).map(([key, file]) => ({
+      key,
+      file,
+      displayPath: file.webkitRelativePath || key
+    }));
+
+    if (!entries.length) {
+      const head = document.createElement('div');
+      head.className = 'audit-head';
+      const title = document.createElement('h3');
+      title.textContent = 'Локальные файлы не подключены в этой сессии';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn-ghost btn-sm';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => panel.classList.add('hidden'));
+      head.append(title, closeBtn);
+
+      const hint = document.createElement('div');
+      hint.className = 'catalog-card-meta';
+      hint.textContent = 'Чтобы проверить точный размер и дубликаты, нажми «Папка» и выбери папку экспорта с вложениями (в IndexedDB сохраняются только тексты и пути, без тяжёлых файлов).';
+      panel.append(head, hint);
+      return;
+    }
+
+    state.auditRunning = true;
+    el.btnAuditMedia.disabled = true;
+    const loading = document.createElement('div');
+    loading.className = 'catalog-card-meta';
+    loading.textContent = `Анализ ${entries.length} локальных файлов...`;
+    panel.appendChild(loading);
+
+    try {
+      const totalBytes = entries.reduce((sum, e) => sum + e.file.size, 0);
+      const canUseSubtle = Boolean(window.crypto && window.crypto.subtle && window.isSecureContext);
+      const methodLabel = canUseSubtle ? 'SHA-256' : 'побайтовая сверка';
+
+      const bySize = new Map();
+      for (const e of entries) {
+        if (e.file.size === 0) continue;
+        if (!bySize.has(e.file.size)) bySize.set(e.file.size, []);
+        bySize.get(e.file.size).push(e);
+      }
+
+      const duplicateGroups = [];
+      for (const [size, group] of bySize.entries()) {
+        if (group.length < 2) continue;
+
+        if (canUseSubtle) {
+          const byHash = new Map();
+          for (const item of group) {
+            const hash = await sha256Hex(item.file);
+            if (!byHash.has(hash)) byHash.set(hash, []);
+            byHash.get(hash).push(item);
+          }
+          for (const [hash, items] of byHash.entries()) {
+            if (items.length >= 2) {
+              duplicateGroups.push({
+                size,
+                hashShort: hash.slice(0, 12),
+                items,
+                wastedBytes: size * (items.length - 1)
+              });
+            }
+          }
+        } else {
+          const clusters = [];
+          for (const item of group) {
+            let matched = false;
+            for (const cluster of clusters) {
+              if (await areFilesIdenticalChunked(item.file, cluster[0].file)) {
+                cluster.push(item);
+                matched = true;
+                break;
+              }
+            }
+            if (!matched) clusters.push([item]);
+          }
+          for (const items of clusters) {
+            if (items.length >= 2) {
+              duplicateGroups.push({
+                size,
+                hashShort: '',
+                items,
+                wastedBytes: size * (items.length - 1)
+              });
+            }
+          }
+        }
+      }
+
+      duplicateGroups.sort((a, b) => b.wastedBytes - a.wastedBytes);
+      const totalWasted = duplicateGroups.reduce((sum, g) => sum + g.wastedBytes, 0);
+      const totalDupCopies = duplicateGroups.reduce((sum, g) => sum + (g.items.length - 1), 0);
+      const heaviest = [...entries].sort((a, b) => b.file.size - a.file.size).slice(0, 10);
+
+      panel.replaceChildren();
+
+      const head = document.createElement('div');
+      head.className = 'audit-head';
+      const title = document.createElement('h3');
+      title.textContent = `Аудит локальных файлов (${methodLabel})`;
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn-ghost btn-sm';
+      closeBtn.textContent = 'Закрыть ×';
+      closeBtn.addEventListener('click', () => panel.classList.add('hidden'));
+      head.append(title, closeBtn);
+      panel.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'audit-summary-grid';
+      const stats = [
+        ['Файлов проверено', String(entries.length)],
+        ['Общий вес', formatBytes(totalBytes)],
+        ['Групп дубликатов', `${duplicateGroups.length} (лишних копий: ${totalDupCopies})`],
+        ['Можно освободить', formatBytes(totalWasted)]
+      ];
+      for (const [label, val] of stats) {
+        const box = document.createElement('div');
+        box.className = 'audit-stat';
+        const l = document.createElement('div');
+        l.className = 'audit-stat-label';
+        l.textContent = label;
+        const v = document.createElement('div');
+        v.className = 'audit-stat-val';
+        v.textContent = val;
+        box.append(l, v);
+        grid.appendChild(box);
+      }
+      panel.appendChild(grid);
+
+      const dupWrap = document.createElement('div');
+      const dupTitle = document.createElement('div');
+      dupTitle.className = 'audit-section-title';
+      dupTitle.textContent = duplicateGroups.length
+        ? 'Точные дубликаты (одинаковое содержимое)'
+        : 'Точные дубликаты не найдены';
+      dupWrap.appendChild(dupTitle);
+
+      for (const group of duplicateGroups.slice(0, 30)) {
+        const card = document.createElement('div');
+        card.className = 'audit-dup-group';
+        const gHead = document.createElement('div');
+        gHead.className = 'audit-dup-head';
+        const hashNote = group.hashShort ? ` • SHA-256: ${group.hashShort}…` : '';
+        gHead.textContent = `${group.items.length} копии по ${formatBytes(group.size)} (лишних: ${formatBytes(group.wastedBytes)})${hashNote}`;
+        card.appendChild(gHead);
+        for (const it of group.items) {
+          const row = document.createElement('div');
+          row.className = 'audit-file-row';
+          row.textContent = it.displayPath;
+          card.appendChild(row);
+        }
+        dupWrap.appendChild(card);
+      }
+      panel.appendChild(dupWrap);
+
+      const heavyWrap = document.createElement('div');
+      const heavyTitle = document.createElement('div');
+      heavyTitle.className = 'audit-section-title';
+      heavyTitle.textContent = `Самые тяжёлые файлы (топ-${heaviest.length})`;
+      heavyWrap.appendChild(heavyTitle);
+
+      for (const it of heaviest) {
+        const row = document.createElement('div');
+        row.className = 'audit-file-row';
+        const pSpan = document.createElement('span');
+        pSpan.textContent = it.displayPath;
+        const sSpan = document.createElement('span');
+        sSpan.className = 'audit-file-size';
+        sSpan.textContent = formatBytes(it.file.size);
+        row.append(pSpan, sSpan);
+        heavyWrap.appendChild(row);
+      }
+      panel.appendChild(heavyWrap);
+    } catch (err) {
+      panel.replaceChildren();
+      const msg = document.createElement('div');
+      msg.className = 'catalog-card-meta';
+      msg.textContent = `Ошибка анализа файлов: ${err && err.message ? err.message : err}`;
+      panel.appendChild(msg);
+    } finally {
+      state.auditRunning = false;
+      el.btnAuditMedia.disabled = false;
+    }
+  }
+
+  // === РАЗБОР ТЕКСТА И БЕЗОПАСНОГО HTML ===
+  function splitPlainTextByUrls(text) {
+    const parts = [];
+    const links = [];
+    const urlRe = /https?:\/\/[^\s<>'"]+/gi;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = urlRe.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push({ type: 'text', text: text.slice(lastIndex, match.index) });
+      }
+
+      let rawUrl = match[0];
+      let trailing = '';
+      while (rawUrl.length > 0 && /[.,;:!?)\]}]/.test(rawUrl.slice(-1))) {
+        const ch = rawUrl.slice(-1);
+        if (ch === ')') {
+          const openCount = rawUrl.split('(').length - 1;
+          const closeCount = rawUrl.split(')').length - 1;
+          if (openCount >= closeCount) break;
+        }
+        trailing = ch + trailing;
+        rawUrl = rawUrl.slice(0, -1);
+      }
+
+      const safeHref = sanitizeHref(rawUrl);
+      if (safeHref) {
+        parts.push({ type: 'link', text: rawUrl, href: safeHref });
+        links.push({ href: safeHref, text: rawUrl });
+      } else {
+        parts.push({ type: 'text', text: rawUrl });
+      }
+
+      if (trailing) {
+        parts.push({ type: 'text', text: trailing });
+      }
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < text.length) {
+      parts.push({ type: 'text', text: text.slice(lastIndex) });
+    }
+    return { parts, links };
+  }
+
+  function parseTextWithCodeAndLinks(rawText) {
+    const parts = [];
+    const links = [];
+    const codes = [];
+    const text = String(rawText || '');
+    const fenceRe = new RegExp(
+      CODE_FENCE + '([a-zA-Z0-9_+#.-]*)\\r?\\n?([\\s\\S]*?)' + CODE_FENCE,
+      'g'
+    );
+    let lastIndex = 0;
+    let match;
+
+    while ((match = fenceRe.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        const chunk = splitPlainTextByUrls(text.slice(lastIndex, match.index));
+        parts.push(...chunk.parts);
+        links.push(...chunk.links);
+      }
+      const language = (match[1] || '').trim();
+      const code = match[2].replace(/\r?\n$/, '');
+      parts.push({ type: 'code', language, text: code });
+      codes.push({ language, code });
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < text.length) {
+      const chunk = splitPlainTextByUrls(text.slice(lastIndex));
+      parts.push(...chunk.parts);
+      links.push(...chunk.links);
+    }
+
+    return { parts, links, codes };
+  }
+
+  function extractSafePartsFromNodes(nodeList, options = {}) {
+    const parts = [];
+    const links = [];
+    const codes = [];
+    let buffer = '';
+
+    function flushBuffer() {
+      if (!buffer) return;
+      const cleaned = buffer.replace(/\n{3,}/g, '\n\n');
+      const parsed = parseTextWithCodeAndLinks(cleaned);
+      parts.push(...parsed.parts);
+      links.push(...parsed.links);
+      codes.push(...parsed.codes);
+      buffer = '';
+    }
+
+    function walk(node) {
+      if (!node) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        buffer += node.nodeValue || '';
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+      const tag = node.tagName.toUpperCase();
+      if (tag === 'BR') {
+        buffer += '\n';
+        return;
+      }
+      if (tag === 'PRE') {
+        flushBuffer();
+        const codeChild = node.querySelector('code');
+        let lang = node.getAttribute('data-language') || '';
+        if (!lang && codeChild && codeChild.className) {
+          const lm = String(codeChild.className).match(/(?:language|lang)-([a-zA-Z0-9_+#.-]+)/i);
+          if (lm) lang = lm[1];
+        }
+        const codeText = (node.textContent || '').replace(/\r?\n$/, '');
+        parts.push({ type: 'code', language: lang, text: codeText });
+        codes.push({ language: lang, code: codeText });
+        return;
+      }
+      if (tag === 'A') {
+        const rawHref = (node.getAttribute('href') || '').trim();
+        const label = (node.textContent || '').trim();
+        if (options.skipInternalAnchors && rawHref.startsWith('#')) {
+          buffer += label;
+          return;
+        }
+        const safeHref = sanitizeHref(rawHref);
+        if (safeHref) {
+          flushBuffer();
+          parts.push({ type: 'link', text: label || safeHref, href: safeHref });
+          links.push({ href: safeHref, text: label || safeHref });
+        } else {
+          buffer += label;
+        }
+        return;
+      }
+      if (DANGEROUS_HTML_TAGS.has(tag)) {
+        buffer += node.outerHTML;
+        return;
+      }
+
+      const isBlock = BLOCK_HTML_TAGS.has(tag);
+      if (isBlock && buffer && !buffer.endsWith('\n')) {
+        buffer += '\n';
+      }
+      if (tag === 'LI') buffer += '• ';
+
+      for (const child of node.childNodes) {
+        walk(child);
+      }
+
+      if (isBlock && !buffer.endsWith('\n')) {
+        buffer += '\n';
+      }
+    }
+
+    for (const child of nodeList) {
+      walk(child);
+    }
+    flushBuffer();
+
+    return { parts, links, codes };
+  }
+
+  function extractSafePartsFromHtml(htmlString) {
+    const doc = new DOMParser().parseFromString(String(htmlString || ''), 'text/html');
+    return extractSafePartsFromNodes(doc.body.childNodes);
+  }
+
+  function finalizeMessage(msg) {
+    const textChunks = [];
+    for (const p of msg.parts) {
+      if (p.type === 'text' || p.type === 'link' || p.type === 'code' || p.type === 'thinking') {
+        textChunks.push(p.text);
+      } else if (p.type === 'media') {
+        textChunks.push(p.label || '');
+        if (p.fileName) textChunks.push(p.fileName);
+      }
+    }
+    msg.plainText = textChunks.join('\n').trim();
+    msg.searchNorm = normalizeText(`${msg.author} ${msg.plainText}`);
+    msg.dateStr = formatDateTime(msg.date);
+    return msg;
+  }
+
+  function getLastActivityMs(messages) {
+    let max = 0;
+    for (const m of messages) {
+      if (m.date > max) max = m.date;
+    }
+    return max;
+  }
+
+  function getDirectChildByClass(parent, className) {
+    if (!parent) return null;
+    for (const child of parent.children) {
+      if (child.classList.contains(className)) return child;
+    }
+    return null;
+  }
+
+  function getCleanAuthorText(fromEl) {
+    if (!fromEl) return '';
+    let text = '';
+    for (const node of fromEl.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.nodeValue || '';
+      } else if (node.nodeType === Node.ELEMENT_NODE && !node.classList.contains('date')) {
+        text += node.textContent || '';
+      }
+    }
+    return text.replace(/\s+/g, ' ').trim();
+  }
+
+  // === ПАРСЕР 1: TELEGRAM DESKTOP JSON (ПОЛНЫЙ И ОДИН ЧАТ) ===
+  function parseTelegramChat(rawChat, ownerId) {
+    const rawMessages = Array.isArray(rawChat.messages) ? rawChat.messages : [];
+    const snippetMap = new Map();
+    const messages = [];
+    const chatId = String(rawChat.id != null ? rawChat.id : (rawChat.name || Math.random()));
+
+    for (const m of rawMessages) {
+      if (!m || m.type !== 'message') continue;
+
+      const parts = [];
+      const links = [];
+      const codes = [];
+      const files = [];
+
+      if (typeof m.text === 'string' && m.text.length > 0) {
+        const parsed = parseTextWithCodeAndLinks(m.text);
+        parts.push(...parsed.parts);
+        links.push(...parsed.links);
+        codes.push(...parsed.codes);
+      } else if (Array.isArray(m.text)) {
+        for (const chunk of m.text) {
+          if (typeof chunk === 'string') {
+            const parsed = parseTextWithCodeAndLinks(chunk);
+            parts.push(...parsed.parts);
+            links.push(...parsed.links);
+            codes.push(...parsed.codes);
+          } else if (chunk && typeof chunk === 'object') {
+            const val = String(chunk.text || '');
+            if (chunk.type === 'pre') {
+              const lang = String(chunk.language || '');
+              parts.push({ type: 'code', language: lang, text: val });
+              codes.push({ language: lang, code: val });
+            } else if (chunk.type === 'text_link' && chunk.href) {
+              const safeHref = sanitizeHref(chunk.href);
+              if (safeHref) {
+                parts.push({ type: 'link', text: val || safeHref, href: safeHref });
+                links.push({ href: safeHref, text: val || safeHref });
+              } else {
+                parts.push({ type: 'text', text: val });
+              }
+            } else if (chunk.type === 'link') {
+              const safeHref = sanitizeHref(val);
+              if (safeHref) {
+                parts.push({ type: 'link', text: val, href: safeHref });
+                links.push({ href: safeHref, text: val });
+              } else {
+                parts.push({ type: 'text', text: val });
+              }
+            } else {
+              const parsed = parseTextWithCodeAndLinks(val);
+              parts.push(...parsed.parts);
+              links.push(...parsed.links);
+              codes.push(...parsed.codes);
+            }
+          }
+        }
+      }
+
+      if (m.photo) {
+        const fileName = String(m.photo).split('/').pop();
+        const label = m.width && m.height ? `Фото (${m.width}×${m.height})` : 'Фото';
+        const info = { type: 'media', kind: 'photo', label, fileName, path: String(m.photo), mime: 'image/*' };
+        parts.push(info);
+        files.push({ label, fileName, path: String(m.photo), mime: 'image/*' });
+      }
+      if (m.file) {
+        const fileName = m.file_name || String(m.file).split('/').pop();
+        let kind = 'file';
+        let label = `Файл: ${fileName}`;
+        if (m.media_type === 'voice_message') {
+          kind = 'voice';
+          label = `Голосовое (${formatDuration(m.duration_seconds)})`;
+        } else if (m.media_type === 'video_file' || m.media_type === 'round_video_message') {
+          kind = 'video';
+          label = `Видео: ${fileName}`;
+        } else if (m.media_type === 'audio_file') {
+          kind = 'audio';
+          label = `Аудио: ${fileName}`;
+        }
+        parts.push({ type: 'media', kind, label, fileName, path: String(m.file), mime: m.mime_type || '' });
+        files.push({ label, fileName, path: String(m.file), mime: m.mime_type || '' });
+      }
+
+      if (!parts.length) continue;
+
+      const dateMs = parseTimestamp(m.date_unixtime, true) || parseTimestamp(m.date, false);
+      const fromId = String(m.from_id || '');
+      const isOut = Boolean(
+        rawChat.type === 'saved_messages' ||
+        (ownerId && fromId === `user${ownerId}`)
+      );
+
+      const msg = finalizeMessage({
+        id: String(m.id != null ? m.id : messages.length),
+        author: String(m.from || rawChat.name || 'Без имени'),
+        isOut,
+        date: dateMs,
+        seq: messages.length,
+        replyToId: m.reply_to_message_id != null ? String(m.reply_to_message_id) : null,
+        replyPreview: null,
+        parts,
+        links,
+        codes,
+        files
+      });
+
+      snippetMap.set(msg.id, truncate(msg.plainText, 80));
+      messages.push(msg);
+    }
+
+    for (const msg of messages) {
+      if (msg.replyToId && snippetMap.has(msg.replyToId)) {
+        msg.replyPreview = snippetMap.get(msg.replyToId);
+      }
+    }
+
+    const title = String(rawChat.name || `Telegram чат ${chatId}`);
+    return {
+      uid: `telegram:${chatId}`,
+      source: 'telegram',
+      title,
+      titleNorm: normalizeText(title),
+      updatedAt: getLastActivityMs(messages),
+      messages,
+      allMessages: messages,
+      chatGptTree: null
+    };
+  }
+
+  function parseTelegramExport(data) {
+    const ownerId = data.personal_information && data.personal_information.user_id != null
+      ? data.personal_information.user_id
+      : null;
+    if (data.chats && Array.isArray(data.chats.list)) {
+      return data.chats.list.map(c => parseTelegramChat(c, ownerId));
+    }
+    if (Array.isArray(data.messages)) {
+      return [parseTelegramChat(data, ownerId)];
+    }
+    return [];
+  }
+
+  // === ПАРСЕР 1B: TELEGRAM DESKTOP HTML (messages.html, messages2.html...) ===
+  function isTelegramHtml(doc) {
+    if (doc.querySelector('.history .message')) return true;
+    if (doc.querySelector('.message.default') && doc.querySelector('.date.details')) return true;
+    return false;
+  }
+
+  function getTelegramHtmlPageNumber(fileName) {
+    const m = String(fileName || '').match(/^messages?(\d*)\.html?$/i);
+    if (!m) return 999999;
+    return m[1] ? Number(m[1]) : 1;
+  }
+
+  function extractTelegramMediaFromContainer(mediaWrap, parts, links, files) {
+    if (!mediaWrap) return;
+    const seenHrefs = new Set();
+    const anchors = mediaWrap.querySelectorAll('a[href]');
+
+    for (const a of anchors) {
+      const rawHref = (a.getAttribute('href') || '').trim();
+      if (!rawHref || seenHrefs.has(rawHref)) continue;
+      seenHrefs.add(rawHref);
+
+      if (/^https?:\/\//i.test(rawHref)) {
+        const safeHref = sanitizeHref(rawHref);
+        if (safeHref) {
+          const titleEl = a.querySelector('.title');
+          const linkText = (titleEl ? titleEl.textContent : a.textContent || safeHref).replace(/\s+/g, ' ').trim();
+          links.push({ href: safeHref, text: linkText || safeHref });
+          parts.push({ type: 'link', text: linkText || safeHref, href: safeHref });
+        }
+        continue;
+      }
+
+      if (rawHref.startsWith('#') || /^(?:javascript|data|vbscript):/i.test(rawHref)) continue;
+
+      const decodedPath = safeDecodeUri(rawHref).replace(/\\/g, '/').replace(/^\.\//, '');
+      const fileName = decodedPath.split('/').pop() || decodedPath;
+      const cls = `${a.className || ''} ${(a.parentElement && a.parentElement.className) || ''}`.toLowerCase();
+      const titleEl = a.querySelector('.title');
+      const statusEl = a.querySelector('.status');
+      const titleTxt = titleEl ? titleEl.textContent.replace(/\s+/g, ' ').trim() : '';
+      const statusTxt = statusEl ? statusEl.textContent.replace(/\s+/g, ' ').trim() : '';
+
+      let kind = 'file';
+      let label = `Файл: ${titleTxt || fileName}`;
+      if (cls.includes('photo') || /^photos\//i.test(decodedPath) || /\.(jpe?g|png|webp|gif)$/i.test(fileName)) {
+        kind = 'photo';
+        label = titleTxt ? `Фото (${titleTxt})` : 'Фото';
+      } else if (cls.includes('voice') || /^voice_messages\//i.test(decodedPath)) {
+        kind = 'voice';
+        label = statusTxt ? `Голосовое (${statusTxt})` : 'Голосовое';
+      } else if (cls.includes('video') || /^(?:video_files|round_video_messages)\//i.test(decodedPath)) {
+        kind = 'video';
+        label = statusTxt ? `Видео: ${titleTxt || fileName} (${statusTxt})` : `Видео: ${titleTxt || fileName}`;
+      } else if (cls.includes('audio') || /^audio_files\//i.test(decodedPath)) {
+        kind = 'audio';
+        label = statusTxt ? `Аудио: ${titleTxt || fileName} (${statusTxt})` : `Аудио: ${titleTxt || fileName}`;
+      } else if (statusTxt) {
+        label = `${label} (${statusTxt})`;
+      }
+
+      parts.push({ type: 'media', kind, label, fileName, path: decodedPath, mime: '' });
+      files.push({ label, fileName, path: decodedPath, mime: '' });
+    }
+  }
+
+  function parseTelegramHtmlGroup(groupKey, title, entries) {
+    entries.sort((a, b) => a.pageNum - b.pageNum || a.order - b.order);
+
+    const messages = [];
+    const snippetMap = new Map();
+    const seenIds = new Set();
+    let lastAuthor = '';
+    let currentServiceDate = null;
+    const isSaved = /^(?:saved messages|избранное)$/i.test(title.trim());
+
+    for (const entry of entries) {
+      const history = entry.doc.querySelector('.history') || entry.doc.body;
+      const nodes = history.querySelectorAll('.message');
+
+      for (const msgEl of nodes) {
+        if (msgEl.classList.contains('service')) {
+          const serviceBody = msgEl.querySelector('.body.details') || msgEl.querySelector('.body');
+          const dMs = serviceBody ? parseFlexibleDate(serviceBody.textContent) : 0;
+          if (dMs) {
+            const d = new Date(dMs);
+            currentServiceDate = { y: d.getFullYear(), m: d.getMonth(), d: d.getDate() };
+          }
+          continue;
+        }
+
+        const bodyEl = getDirectChildByClass(msgEl, 'body') || msgEl.querySelector('.body');
+        if (!bodyEl) continue;
+
+        const rawId = String(msgEl.getAttribute('id') || '').replace(/^message/i, '');
+        const msgId = rawId || `tg-html-${messages.length}`;
+        if (rawId && seenIds.has(rawId)) continue;
+        if (rawId) seenIds.add(rawId);
+
+        const fromEl = getDirectChildByClass(bodyEl, 'from_name');
+        const foundAuthor = getCleanAuthorText(fromEl);
+        if (foundAuthor) lastAuthor = foundAuthor;
+        const author = foundAuthor || lastAuthor || title || 'Без имени';
+
+        const dateEl = getDirectChildByClass(bodyEl, 'date') || bodyEl.querySelector('.pull_right.date');
+        let dateMs = 0;
+        const dateTitle = dateEl ? (dateEl.getAttribute('title') || '') : '';
+        if (dateTitle) dateMs = parseFlexibleDate(dateTitle);
+        if (!dateMs && dateEl) {
+          const rawTime = (dateEl.textContent || '').trim();
+          const tm = rawTime.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+          if (tm && currentServiceDate) {
+            dateMs = new Date(
+              currentServiceDate.y,
+              currentServiceDate.m,
+              currentServiceDate.d,
+              Number(tm[1]),
+              Number(tm[2]),
+              Number(tm[3] || 0)
+            ).getTime();
+          } else {
+            dateMs = parseFlexibleDate(rawTime);
+          }
+        }
+
+        let replyToId = null;
+        const replyEl = getDirectChildByClass(bodyEl, 'reply_to');
+        if (replyEl) {
+          const replyLink = replyEl.querySelector('a');
+          const rHref = replyLink ? (replyLink.getAttribute('href') || '') : '';
+          const rMatch = rHref.match(/go_to_message(\d+)/i);
+          if (rMatch) {
+            replyToId = rMatch[1];
+          } else {
+            const onClickTxt = replyLink ? (replyLink.getAttribute('onclick') || '') : '';
+            const ocMatch = onClickTxt.match(/GoToMessage\((\d+)\)/i);
+            if (ocMatch) replyToId = ocMatch[1];
+          }
+        }
+
+        const parts = [];
+        const links = [];
+        const codes = [];
+        const files = [];
+
+        const fwdEl = getDirectChildByClass(bodyEl, 'forwarded');
+        if (fwdEl) {
+          const fwdFromEl = getDirectChildByClass(fwdEl, 'from_name');
+          const fwdAuthor = getCleanAuthorText(fwdFromEl);
+          if (fwdAuthor) {
+            parts.push({ type: 'text', text: `↪ Переслано от: ${fwdAuthor}\n` });
+          }
+          const fwdMedia = getDirectChildByClass(fwdEl, 'media_wrap');
+          extractTelegramMediaFromContainer(fwdMedia, parts, links, files);
+          const fwdTextEl = getDirectChildByClass(fwdEl, 'text');
+          if (fwdTextEl) {
+            const parsed = extractSafePartsFromNodes(fwdTextEl.childNodes, { skipInternalAnchors: true });
+            parts.push(...parsed.parts);
+            links.push(...parsed.links);
+            codes.push(...parsed.codes);
+          }
+        }
+
+        const mediaWrap = getDirectChildByClass(bodyEl, 'media_wrap');
+        extractTelegramMediaFromContainer(mediaWrap, parts, links, files);
+
+        const textEl = getDirectChildByClass(bodyEl, 'text');
+        if (textEl) {
+          const parsed = extractSafePartsFromNodes(textEl.childNodes, { skipInternalAnchors: true });
+          parts.push(...parsed.parts);
+          links.push(...parsed.links);
+          codes.push(...parsed.codes);
+        }
+
+        if (!parts.length) continue;
+
+        const msg = finalizeMessage({
+          id: msgId,
+          author,
+          isOut: isSaved,
+          date: dateMs,
+          seq: messages.length,
+          replyToId,
+          replyPreview: null,
+          parts,
+          links,
+          codes,
+          files
+        });
+
+        snippetMap.set(msg.id, truncate(msg.plainText, 80));
+        messages.push(msg);
+      }
+    }
+
+    for (const msg of messages) {
+      if (msg.replyToId && snippetMap.has(msg.replyToId)) {
+        msg.replyPreview = snippetMap.get(msg.replyToId);
+      }
+    }
+
+    const uid = `telegram:html:${simpleHash(groupKey)}`;
+    return {
+      uid,
+      source: 'telegram',
+      title,
+      titleNorm: normalizeText(title),
+      updatedAt: getLastActivityMs(messages),
+      messages,
+      allMessages: messages,
+      chatGptTree: null
+    };
+  }
+
+  // === ПАРСЕР 2: CHATGPT (ОСКОЛКИ + ДЕРЕВО MAPPING БЕЗ CHILDREN) ===
+  function extractChatGptNodeMessage(node) {
+    const m = node && node.message;
+    if (!m) return null;
+
+    const role = (m.author && m.author.role) || 'assistant';
+    if (role === 'system') return null;
+
+    const content = m.content || {};
+    const textChunks = [];
+
+    if (Array.isArray(content.parts)) {
+      for (const p of content.parts) {
+        if (typeof p === 'string') {
+          textChunks.push(p);
+        } else if (p && typeof p === 'object' && typeof p.text === 'string') {
+          textChunks.push(p.text);
+        }
+      }
+    } else if (typeof content.text === 'string') {
+      textChunks.push(content.text);
+    }
+
+    const rawText = textChunks.join('\n').trim();
+    if (!rawText) return null;
+
+    const parsed = parseTextWithCodeAndLinks(rawText);
+    const authorMap = { user: 'Вы', assistant: 'ChatGPT', tool: 'Инструмент' };
+
+    return finalizeMessage({
+      id: String(node.id || m.id),
+      author: authorMap[role] || role,
+      isOut: role === 'user',
+      date: parseTimestamp(m.create_time, true),
+      seq: role === 'user' ? 0 : 1,
+      replyToId: null,
+      replyPreview: null,
+      parts: parsed.parts,
+      links: parsed.links,
+      codes: parsed.codes,
+      files: []
+    });
+  }
+
+  function buildChatGptActivePath(tree) {
+    const { rootIds, childrenMap, branchSelection, nodeMessages } = tree;
+    const path = [];
+    const visited = new Set();
+
+    function walk(nodeId, parentIdForBranch) {
+      if (!nodeId || visited.has(nodeId)) return;
+      visited.add(nodeId);
+
+      const msg = nodeMessages.get(nodeId);
+      if (msg) {
+        const siblings = parentIdForBranch != null ? (childrenMap.get(parentIdForBranch) || []) : [];
+        let branchInfo = null;
+        if (siblings.length > 1) {
+          const idx = siblings.indexOf(nodeId);
+          branchInfo = {
+            parentId: parentIdForBranch,
+            index: idx >= 0 ? idx : 0,
+            total: siblings.length,
+            siblingIds: siblings
+          };
+        }
+        path.push({ ...msg, branchInfo });
+      }
+
+      const kids = childrenMap.get(nodeId) || [];
+      if (!kids.length) return;
+      const chosen = branchSelection.get(nodeId);
+      const nextId = (chosen && kids.includes(chosen)) ? chosen : kids[kids.length - 1];
+      walk(nextId, nodeId);
+    }
+
+    if (rootIds.length) {
+      walk(rootIds[0], null);
+    }
+    return path;
+  }
+
+  function parseChatGptConversation(conv) {
+    const mapping = conv.mapping && typeof conv.mapping === 'object' ? conv.mapping : {};
+    const childrenMap = new Map();
+    const nodeMessages = new Map();
+    const rootIds = [];
+
+    for (const [id, node] of Object.entries(mapping)) {
+      if (!node || typeof node !== 'object') continue;
+      const msg = extractChatGptNodeMessage(node);
+      if (msg) nodeMessages.set(id, msg);
+
+      const parentId = node.parent;
+      if (parentId && mapping[parentId]) {
+        if (!childrenMap.has(parentId)) childrenMap.set(parentId, []);
+        childrenMap.get(parentId).push(id);
+      } else {
+        rootIds.push(id);
+      }
+    }
+
+    for (const kids of childrenMap.values()) {
+      kids.sort((a, b) => {
+        const ta = (mapping[a] && mapping[a].message && mapping[a].message.create_time) || 0;
+        const tb = (mapping[b] && mapping[b].message && mapping[b].message.create_time) || 0;
+        return ta - tb;
+      });
+    }
+
+    const branchSelection = new Map();
+    let cur = conv.current_node;
+    let activeRootId = null;
+    const guard = new Set();
+    while (cur && mapping[cur] && !guard.has(cur)) {
+      guard.add(cur);
+      const parentId = mapping[cur].parent;
+      if (parentId && mapping[parentId]) {
+        branchSelection.set(parentId, cur);
+      } else {
+        activeRootId = cur;
+      }
+      cur = parentId;
+    }
+
+    if (activeRootId && rootIds.includes(activeRootId)) {
+      const idx = rootIds.indexOf(activeRootId);
+      if (idx > 0) {
+        rootIds.splice(idx, 1);
+        rootIds.unshift(activeRootId);
+      }
+    }
+
+    const tree = { mapping, rootIds, childrenMap, branchSelection, nodeMessages };
+    const activeMessages = buildChatGptActivePath(tree);
+    const allMessages = Array.from(nodeMessages.values());
+
+    const convId = String(conv.id || conv.title || Math.random());
+    const title = String(conv.title || 'Диалог ChatGPT');
+    const updatedAt =
+      parseTimestamp(conv.update_time, true) ||
+      parseTimestamp(conv.create_time, true) ||
+      getLastActivityMs(allMessages);
+
+    return {
+      uid: `chatgpt:${convId}`,
+      source: 'chatgpt',
+      title,
+      titleNorm: normalizeText(title),
+      updatedAt,
+      messages: activeMessages,
+      allMessages,
+      chatGptTree: tree
+    };
+  }
+
+  function revealChatGptNode(chat, targetNodeId) {
+    if (!chat.chatGptTree || !targetNodeId) return false;
+    const { mapping, branchSelection } = chat.chatGptTree;
+    if (!mapping[targetNodeId]) return false;
+
+    let changed = false;
+    let cur = targetNodeId;
+    const guard = new Set();
+    while (cur && mapping[cur] && !guard.has(cur)) {
+      guard.add(cur);
+      const parentId = mapping[cur].parent;
+      if (parentId && mapping[parentId]) {
+        if (branchSelection.get(parentId) !== cur) {
+          branchSelection.set(parentId, cur);
+          changed = true;
+        }
+      }
+      cur = parentId;
+    }
+
+    if (changed) {
+      chat.messages = buildChatGptActivePath(chat.chatGptTree);
+    }
+    return changed;
+  }
+
+  function isChatGptHtml(doc) {
+    const title = (doc.title || '').toLowerCase();
+    const scripts = doc.querySelectorAll('script');
+    for (const s of scripts) {
+      if ((s.textContent || '').includes('var jsonData =')) return true;
+    }
+    return title.includes('chatgpt') && Boolean(doc.querySelector('.conversation'));
+  }
+
+  // === ПАРСЕР 3: CLAUDE ===
+  function parseClaudeConversation(conv) {
+    const rawMessages = Array.isArray(conv.chat_messages) ? conv.chat_messages : [];
+    const messages = [];
+
+    for (const m of rawMessages) {
+      if (!m) continue;
+      const parts = [];
+      const links = [];
+      const codes = [];
+
+      if (Array.isArray(m.content) && m.content.length > 0) {
+        let hasTextBlock = false;
+        for (const block of m.content) {
+          if (!block || typeof block !== 'object') continue;
+          if (block.type === 'thinking' && block.thinking) {
+            parts.push({ type: 'thinking', text: String(block.thinking) });
+          } else if (block.type === 'text' && block.text) {
+            hasTextBlock = true;
+            const parsed = parseTextWithCodeAndLinks(block.text);
+            parts.push(...parsed.parts);
+            links.push(...parsed.links);
+            codes.push(...parsed.codes);
+          } else if (block.type === 'tool_use') {
+            parts.push({ type: 'text', text: `[Вызов инструмента: ${block.name || 'tool'}]` });
+          } else if (block.type === 'tool_result') {
+            const out = typeof block.content === 'string' ? block.content : JSON.stringify(block.content || '');
+            parts.push({ type: 'code', language: 'json', text: truncate(out, 400) });
+          }
+        }
+        if (!hasTextBlock && m.text) {
+          const parsed = parseTextWithCodeAndLinks(m.text);
+          parts.push(...parsed.parts);
+          links.push(...parsed.links);
+          codes.push(...parsed.codes);
+        }
+      } else if (m.text) {
+        const parsed = parseTextWithCodeAndLinks(m.text);
+        parts.push(...parsed.parts);
+        links.push(...parsed.links);
+        codes.push(...parsed.codes);
+      }
+
+      if (!parts.length) continue;
+
+      const isOut = m.sender === 'human';
+      messages.push(finalizeMessage({
+        id: String(m.uuid || messages.length),
+        author: isOut ? 'Вы' : 'Claude',
+        isOut,
+        date: parseTimestamp(m.created_at, false),
+        seq: messages.length,
+        replyToId: null,
+        replyPreview: null,
+        parts,
+        links,
+        codes,
+        files: []
+      }));
+    }
+
+    const convId = String(conv.uuid || conv.name || Math.random());
+    const title = String(conv.name || 'Диалог Claude');
+    return {
+      uid: `claude:${convId}`,
+      source: 'claude',
+      title,
+      titleNorm: normalizeText(title),
+      updatedAt: parseTimestamp(conv.updated_at, false) || getLastActivityMs(messages),
+      messages,
+      allMessages: messages,
+      chatGptTree: null
+    };
+  }
+
+  // === ПАРСЕР 4: GEMINI (GOOGLE TAKEOUT MY ACTIVITY — JSON И HTML) ===
+  function stripGeminiPromptPrefix(raw) {
+    return String(raw || '')
+      .replace(/^Prompted\s+/i, '')
+      .replace(/^Вы\s+отправили\s+запрос\s*[:\-—]?\s*/i, '')
+      .replace(/^Отправлен\s+запрос\s*[:\-—]?\s*/i, '')
+      .replace(/^Создан\s+запрос\s*[:\-—]?\s*/i, '')
+      .replace(/^Запрос\s*[:\-—]\s*/i, '')
+      .trim();
+  }
+
+  function parseGeminiExport(items) {
+    const groups = new Map();
+
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const dateMs = parseTimestamp(item.time, false);
+      const dateKey = dateMs ? formatDateKey(dateMs) : 'undated';
+      if (!groups.has(dateKey)) {
+        groups.set(dateKey, { dateMs, messages: [] });
+      }
+      const group = groups.get(dateKey);
+      if (dateMs > group.dateMs) group.dateMs = dateMs;
+
+      const rawTitle = stripGeminiPromptPrefix(item.title);
+      if (rawTitle) {
+        const parsedPrompt = parseTextWithCodeAndLinks(rawTitle);
+        group.messages.push(finalizeMessage({
+          id: `gem-u-${dateMs}-${group.messages.length}`,
+          author: 'Вы',
+          isOut: true,
+          date: dateMs,
+          seq: group.messages.length,
+          replyToId: null,
+          replyPreview: null,
+          parts: parsedPrompt.parts,
+          links: parsedPrompt.links,
+          codes: parsedPrompt.codes,
+          files: []
+        }));
+      }
+
+      const htmlItems = Array.isArray(item.safeHtmlItem) ? item.safeHtmlItem : [];
+      if (htmlItems.length) {
+        const combinedHtml = htmlItems.map(h => (h && h.html) || '').join('\n');
+        const parsedResp = extractSafePartsFromHtml(combinedHtml);
+        if (parsedResp.parts.length) {
+          group.messages.push(finalizeMessage({
+            id: `gem-a-${dateMs}-${group.messages.length}`,
+            author: 'Gemini',
+            isOut: false,
+            date: dateMs,
+            seq: group.messages.length,
+            replyToId: null,
+            replyPreview: null,
+            parts: parsedResp.parts,
+            links: parsedResp.links,
+            codes: parsedResp.codes,
+            files: []
+          }));
+        }
+      }
+    }
+
+    const chats = [];
+    for (const [dateKey, group] of groups.entries()) {
+      group.messages.sort(compareMessages);
+      const title = group.dateMs ? `Gemini — ${formatShortDate(group.dateMs)}` : 'Gemini — без даты';
+      chats.push({
+        uid: `gemini:${dateKey}`,
+        source: 'gemini',
+        title,
+        titleNorm: normalizeText(title),
+        updatedAt: group.dateMs,
+        messages: group.messages,
+        allMessages: group.messages,
+        chatGptTree: null
+      });
+    }
+    return chats;
+  }
+
+  function isGeminiHtml(doc) {
+    if (!doc.querySelector('.outer-cell .content-cell')) return false;
+    const headers = doc.querySelectorAll('.outer-cell .header-cell');
+    for (const h of headers) {
+      if (/gemini|bard/i.test(h.textContent || '')) return true;
+    }
+    const sampleCells = doc.querySelectorAll('.outer-cell .content-cell');
+    for (let i = 0; i < Math.min(sampleCells.length, 5); i++) {
+      const txt = (sampleCells[i].textContent || '').trim();
+      if (/^(?:Prompted\s|Вы\s+отправили\s+запрос|Отправлен\s+запрос|Запрос\s*:)/i.test(txt)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function parseGeminiHtmlDoc(doc) {
+    const groups = new Map();
+    const cells = doc.querySelectorAll('.outer-cell');
+
+    for (const cell of cells) {
+      const headerEl = cell.querySelector('.header-cell');
+      const headerTxt = headerEl ? (headerEl.textContent || '').trim() : '';
+      if (headerTxt && !/gemini|bard/i.test(headerTxt)) continue;
+
+      const contentCells = Array.from(cell.querySelectorAll('.content-cell')).filter(
+        c => !c.classList.contains('mdl-typography--caption') && !c.classList.contains('mdl-typography--text-right')
+      );
+      const primaryCell = contentCells[0];
+      if (!primaryCell) continue;
+
+      // Разделяем узлы на логические сегменты по <br> и блокам
+      const segments = [];
+      let current = [];
+      for (const node of primaryCell.childNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.tagName.toUpperCase() === 'BR') {
+          segments.push(current);
+          current = [];
+        } else if (
+          node.nodeType === Node.ELEMENT_NODE &&
+          (BLOCK_HTML_TAGS.has(node.tagName.toUpperCase()) || node.tagName.toUpperCase() === 'UL' || node.tagName.toUpperCase() === 'OL' || node.tagName.toUpperCase() === 'PRE' || node.tagName.toUpperCase() === 'TABLE')
+        ) {
+          if (current.length) {
+            segments.push(current);
+            current = [];
+          }
+          segments.push([node]);
+        } else {
+          current.push(node);
+        }
+      }
+      if (current.length) segments.push(current);
+
+      const segText = seg => seg.map(n => n.textContent || '').join('').trim();
+      const nonEmpty = segments.filter(seg => segText(seg).length > 0 || seg.some(n => n.nodeType === Node.ELEMENT_NODE));
+      if (!nonEmpty.length) continue;
+
+      let promptText = '';
+      if (!nonEmpty[0].some(n => n.nodeType === Node.ELEMENT_NODE && (BLOCK_HTML_TAGS.has(n.tagName.toUpperCase()) || n.tagName.toUpperCase() === 'PRE'))) {
+        promptText = stripGeminiPromptPrefix(segText(nonEmpty[0]));
+        nonEmpty.shift();
+      }
+
+      let dateMs = 0;
+      if (nonEmpty.length) {
+        const candidateFirst = segText(nonEmpty[0]);
+        const dFirst = candidateFirst.length <= 64 ? parseFlexibleDate(candidateFirst) : 0;
+        if (dFirst) {
+          dateMs = dFirst;
+          nonEmpty.shift();
+        } else {
+          const candidateLast = segText(nonEmpty[nonEmpty.length - 1]);
+          const dLast = candidateLast.length <= 64 ? parseFlexibleDate(candidateLast) : 0;
+          if (dLast) {
+            dateMs = dLast;
+            nonEmpty.pop();
+          }
+        }
+      }
+
+      const dateKey = dateMs ? formatDateKey(dateMs) : 'undated';
+      if (!groups.has(dateKey)) {
+        groups.set(dateKey, { dateMs, messages: [] });
+      }
+      const group = groups.get(dateKey);
+      if (dateMs > group.dateMs) group.dateMs = dateMs;
+
+      if (promptText) {
+        const parsedPrompt = parseTextWithCodeAndLinks(promptText);
+        group.messages.push(finalizeMessage({
+          id: `gemh-u-${simpleHash(`${dateMs}|${promptText}|${group.messages.length}`)}`,
+          author: 'Вы',
+          isOut: true,
+          date: dateMs,
+          seq: group.messages.length,
+          replyToId: null,
+          replyPreview: null,
+          parts: parsedPrompt.parts,
+          links: parsedPrompt.links,
+          codes: parsedPrompt.codes,
+          files: []
+        }));
+      }
+
+      if (nonEmpty.length) {
+        const frag = doc.createDocumentFragment();
+        for (let i = 0; i < nonEmpty.length; i++) {
+          if (i > 0) frag.appendChild(doc.createElement('br'));
+          for (const n of nonEmpty[i]) {
+            frag.appendChild(n.cloneNode(true));
+          }
+        }
+        const parsedResp = extractSafePartsFromNodes(frag.childNodes);
+        if (parsedResp.parts.length) {
+          group.messages.push(finalizeMessage({
+            id: `gemh-a-${simpleHash(`${dateMs}|${group.messages.length}`)}`,
+            author: 'Gemini',
+            isOut: false,
+            date: dateMs,
+            seq: group.messages.length,
+            replyToId: null,
+            replyPreview: null,
+            parts: parsedResp.parts,
+            links: parsedResp.links,
+            codes: parsedResp.codes,
+            files: []
+          }));
+        }
+      }
+    }
+
+    const chats = [];
+    for (const [dateKey, group] of groups.entries()) {
+      group.messages.sort(compareMessages);
+      const title = group.dateMs ? `Gemini — ${formatShortDate(group.dateMs)}` : 'Gemini — без даты';
+      chats.push({
+        uid: `gemini:${dateKey}`,
+        source: 'gemini',
+        title,
+        titleNorm: normalizeText(title),
+        updatedAt: group.dateMs,
+        messages: group.messages,
+        allMessages: group.messages,
+        chatGptTree: null
+      });
+    }
+    return chats;
+  }
+
+  // === АВТООПРЕДЕЛЕНИЕ ФОРМАТА И ЗАГРУЗКА ФАЙЛОВ ===
+  function parseArchiveJson(data) {
+    if (Array.isArray(data)) {
+      const sample = data.find(x => x && typeof x === 'object');
+      if (!sample) return { source: null, chats: [] };
+      if (sample.mapping && typeof sample.mapping === 'object') {
+        return { source: 'chatgpt', chats: data.map(parseChatGptConversation) };
+      }
+      if (Array.isArray(sample.chat_messages)) {
+        return { source: 'claude', chats: data.map(parseClaudeConversation) };
+      }
+      if (Array.isArray(sample.safeHtmlItem) || (sample.header && sample.title && sample.time)) {
+        return { source: 'gemini', chats: parseGeminiExport(data) };
+      }
+      return { source: null, chats: [] };
+    }
+
+    if (data && typeof data === 'object') {
+      if ((data.chats && Array.isArray(data.chats.list)) || Array.isArray(data.messages)) {
+        return { source: 'telegram', chats: parseTelegramExport(data) };
+      }
+      if (data.mapping && typeof data.mapping === 'object') {
+        return { source: 'chatgpt', chats: [parseChatGptConversation(data)] };
+      }
+      if (Array.isArray(data.chat_messages)) {
+        return { source: 'claude', chats: [parseClaudeConversation(data)] };
+      }
+    }
+
+    return { source: null, chats: [] };
+  }
+
+  function mergeChatIntoState(chat) {
+    if (chat.source === 'gemini' && state.chats.has(chat.uid)) {
+      const existing = state.chats.get(chat.uid);
+      const seen = new Set(existing.messages.map(m => `${m.date}|${m.author}|${m.plainText}`));
+      let nextSeq = existing.messages.length;
+      for (const m of chat.messages) {
+        const key = `${m.date}|${m.author}|${m.plainText}`;
+        if (!seen.has(key)) {
+          m.seq = nextSeq++;
+          existing.messages.push(m);
+          seen.add(key);
+        }
+      }
+      existing.messages.sort(compareMessages);
+      existing.allMessages = existing.messages;
+      existing.updatedAt = getLastActivityMs(existing.messages);
+      return;
+    }
+    state.chats.set(chat.uid, chat);
+  }
+
+  function rebuildCatalog() {
+    const links = [];
+    const code = [];
+    const files = [];
+
+    for (const chat of state.chats.values()) {
+      for (const msg of chat.allMessages) {
+        for (const l of msg.links) {
+          links.push({
+            href: l.href,
+            text: l.text,
+            domain: getHostname(l.href),
+            chatUid: chat.uid,
+            msgId: msg.id,
+            chatTitle: chat.title,
+            source: chat.source,
+            author: msg.author,
+            date: msg.date,
+            dateStr: msg.dateStr
+          });
+        }
+        for (const c of msg.codes) {
+          code.push({
+            language: c.language || 'code',
+            code: c.code,
+            chatUid: chat.uid,
+            msgId: msg.id,
+            chatTitle: chat.title,
+            source: chat.source,
+            author: msg.author,
+            date: msg.date,
+            dateStr: msg.dateStr
+          });
+        }
+        for (const f of msg.files) {
+          files.push({
+            label: f.label,
+            fileName: f.fileName,
+            path: f.path,
+            mime: f.mime,
+            chatUid: chat.uid,
+            msgId: msg.id,
+            chatTitle: chat.title,
+            source: chat.source,
+            author: msg.author,
+            date: msg.date,
+            dateStr: msg.dateStr
+          });
+        }
+      }
+    }
+
+    links.sort((a, b) => b.date - a.date);
+    code.sort((a, b) => b.date - a.date);
+    files.sort((a, b) => b.date - a.date);
+    state.catalogCache = { links, code, files };
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+
+    const jsonFiles = [];
+    const htmlFiles = [];
+    let addedMedia = 0;
+
+    for (const f of files) {
+      const relPath = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+      const normRel = normalizePathKey(relPath);
+      const lowerName = f.name.toLowerCase();
+      const isSubfolderAsset = /(?:^|\/)(?:files|photos|voice_messages|video_files|round_video_messages|audio_files|stickers|thumbnails)\//.test(normRel);
+
+      if (lowerName.endsWith('.json') && !isSubfolderAsset) {
+        jsonFiles.push(f);
+      } else if ((lowerName.endsWith('.html') || lowerName.endsWith('.htm')) && !isSubfolderAsset) {
+        htmlFiles.push(f);
+      } else {
+        state.mediaFiles.set(normRel, f);
+        addedMedia++;
+      }
+    }
+
+    if (!jsonFiles.length && !htmlFiles.length) {
+      if (addedMedia > 0) {
+        renderAll();
+        showToast(`Подключено локальных файлов: ${addedMedia} (проверка — во вкладке «Файлы»)`);
+      } else {
+        showToast('JSON- или HTML-архивы не найдены');
+      }
+      return;
+    }
+
+    let importedChats = 0;
+    let skipped = 0;
+    let skippedChatGptHtml = 0;
+    let errors = 0;
+    const touchedUids = new Set();
+
+    // 1. Обработка JSON-файлов
+    for (const file of jsonFiles) {
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const result = parseArchiveJson(data);
+        if (!result.source || !result.chats.length) {
+          skipped++;
+          continue;
+        }
+        const fPath = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+        const fFolder = fPath.includes('/') ? fPath.split('/')[0] : file.name;
+        for (const chat of result.chats) {
+          chat.sourceFolder = fFolder;
+          mergeChatIntoState(chat);
+          touchedUids.add(chat.uid);
+          importedChats++;
+        }
+      } catch {
+        errors++;
+      }
+    }
+
+    // 2. Обработка HTML-файлов (Telegram и Gemini Takeout)
+    const tgHtmlGroups = new Map();
+    for (let idx = 0; idx < htmlFiles.length; idx++) {
+      const file = htmlFiles[idx];
+      try {
+        const text = await file.text();
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+
+        if (isTelegramHtml(doc)) {
+          const relPath = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+          const dir = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : '';
+          const baseName = relPath.split('/').pop() || file.name;
+          const headerTitleEl = doc.querySelector('.page_header .content .text');
+          const folderFallback = dir ? dir.split('/').pop() : baseName.replace(/\.html?$/i, '');
+          const detectedTitle = (headerTitleEl ? headerTitleEl.textContent : '').replace(/\s+/g, ' ').trim();
+          const title = detectedTitle || folderFallback || 'Telegram чат';
+          const pageNum = getTelegramHtmlPageNumber(baseName);
+          const groupKey = dir
+            ? `dir:${dir.toLowerCase()}`
+            : (/^messages?\d*\.html?$/i.test(baseName)
+              ? `title:${normalizeText(title)}`
+              : `file:${baseName.toLowerCase()}`);
+
+          if (!tgHtmlGroups.has(groupKey)) {
+            const topFolder = dir ? dir.split('/')[0] : baseName;
+            tgHtmlGroups.set(groupKey, { title, folderName: topFolder, entries: [] });
+          }
+          const grp = tgHtmlGroups.get(groupKey);
+          if (detectedTitle && !grp.hasExplicitTitle) {
+            grp.title = detectedTitle;
+            grp.hasExplicitTitle = true;
+          }
+          grp.entries.push({ doc, pageNum, order: idx });
+        } else if (isGeminiHtml(doc)) {
+          const chats = parseGeminiHtmlDoc(doc);
+          if (!chats.length) {
+            skipped++;
+            continue;
+          }
+          const fPath = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+          const fFolder = fPath.includes('/') ? fPath.split('/')[0] : file.name;
+          for (const chat of chats) {
+            chat.sourceFolder = fFolder;
+            mergeChatIntoState(chat);
+            touchedUids.add(chat.uid);
+            importedChats++;
+          }
+        } else if (isChatGptHtml(doc)) {
+          skippedChatGptHtml++;
+        } else {
+          skipped++;
+        }
+      } catch {
+        errors++;
+      }
+    }
+
+    for (const [groupKey, grp] of tgHtmlGroups.entries()) {
+      const chat = parseTelegramHtmlGroup(groupKey, grp.title, grp.entries);
+      if (!chat.messages.length) {
+        skipped++;
+        continue;
+      }
+      chat.sourceFolder = grp.folderName || grp.title;
+      mergeChatIntoState(chat);
+      touchedUids.add(chat.uid);
+      importedChats++;
+    }
+
+    rebuildCatalog();
+
+    if (!state.selectedChatUid && state.chats.size > 0) {
+      const sorted = Array.from(state.chats.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+      state.selectedChatUid = sorted[0].uid;
+      resetWindow();
+    }
+
+    const touchedChats = Array.from(touchedUids)
+      .map(uid => state.chats.get(uid))
+      .filter(Boolean);
+
+    const saveResult = await saveChatsToDb(touchedChats);
+    if (saveResult.ok) {
+      state.dbReady = true;
+      if (state.selectedChatUid) {
+        await saveMetaToDb('selectedChatUid', state.selectedChatUid);
+      }
+    }
+
+    renderAll();
+
+    const parts = [`Загружено чатов: ${importedChats}`];
+    if (addedMedia) parts.push(`медиафайлов: ${addedMedia}`);
+    if (skippedChatGptHtml) parts.push('для ChatGPT загрузи conversations.json');
+    if (skipped) parts.push(`пропущено: ${skipped}`);
+    if (errors) parts.push(`ошибок чтения: ${errors}`);
+    if (touchedChats.length) {
+      if (saveResult.ok) {
+        parts.push('сохранено в браузере');
+      } else if (saveResult.reason === 'quota') {
+        parts.push('не хватило места в IndexedDB');
+      } else {
+        parts.push('только в памяти (без сохранения)');
+      }
+    }
+    showToast(parts.join(' • '));
+  }
+
+  function renderFolderChips() {
+    const folders = new Map(); // folderName -> count of chats
+    for (const chat of state.chats.values()) {
+      const key = chat.sourceFolder || '';
+      if (!key) continue;
+      folders.set(key, (folders.get(key) || 0) + 1);
+    }
+
+    el.folderChips.replaceChildren();
+    if (!folders.size) {
+      el.folderChips.classList.add('hidden');
+      return;
+    }
+
+    el.folderChips.classList.remove('hidden');
+    for (const [folderName, count] of folders.entries()) {
+      const chip = document.createElement('div');
+      chip.className = 'folder-chip';
+      chip.title = `${folderName} (чатов: ${count})`;
+
+      const label = document.createElement('span');
+      label.className = 'folder-chip-name';
+      label.textContent = `${folderName} (${count})`;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'folder-chip-remove';
+      removeBtn.textContent = '×';
+      removeBtn.title = `Убрать «${folderName}»`;
+      removeBtn.addEventListener('click', () => removeFolder(folderName));
+
+      chip.append(label, removeBtn);
+      el.folderChips.appendChild(chip);
+    }
+  }
+
+  async function removeFolder(folderName) {
+    const toDelete = [];
+    for (const [uid, chat] of state.chats.entries()) {
+      if (chat.sourceFolder === folderName) toDelete.push(uid);
+    }
+    if (!toDelete.length) return;
+    if (!window.confirm(`Убрать «${folderName}» (чатов: ${toDelete.length})? Остальные папки останутся.`)) return;
+
+    for (const uid of toDelete) {
+      state.chats.delete(uid);
+      await deleteChatFromDb(uid);
+    }
+
+    const folderPrefix = normalizePathKey(folderName) + '/';
+    for (const key of Array.from(state.mediaFiles.keys())) {
+      if (key.startsWith(folderPrefix)) {
+        state.mediaFiles.delete(key);
+      }
+    }
+
+    rebuildCatalog();
+    if (toDelete.includes(state.selectedChatUid)) {
+      const remaining = Array.from(state.chats.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+      state.selectedChatUid = remaining.length ? remaining[0].uid : null;
+      await saveMetaToDb('selectedChatUid', state.selectedChatUid);
+      resetWindow();
+    }
+    renderAll(true);
+    showToast(`Убрано: «${folderName}» (${toDelete.length} чатов)`);
+  }
+
+  async function extractFilesFromDataTransfer(dataTransfer) {
+    const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+    const hasEntries = items.some(i => typeof i.webkitGetAsEntry === 'function');
+    if (!hasEntries) {
+      return Array.from(dataTransfer.files || []);
+    }
+
+    const collected = [];
+    async function readEntry(entry, prefix = '') {
+      if (!entry) return;
+      if (entry.isFile) {
+        await new Promise(resolve => {
+          entry.file(
+            file => {
+              if (prefix) {
+                try {
+                  Object.defineProperty(file, 'webkitRelativePath', { value: prefix + file.name });
+                } catch {
+                  // Если свойство только для чтения, оставляем как есть
+                }
+              }
+              collected.push(file);
+              resolve();
+            },
+            () => resolve()
+          );
+        });
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const readAll = async () => {
+          const batch = await new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+          if (!batch.length) return;
+          for (const child of batch) {
+            await readEntry(child, `${prefix}${entry.name}/`);
+          }
+          await readAll();
+        };
+        await readAll();
+      }
+    }
+
+    for (const item of items) {
+      const entry = typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
+      if (entry) {
+        await readEntry(entry);
+      } else {
+        const file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+        if (file) collected.push(file);
+      }
+    }
+    return collected;
+  }
+
+  // === СПИСОК АВТОРОВ И ПОИСК СОВПАДЕНИЙ ===
+  function populateAuthorFilter() {
+    const authors = new Set();
+    for (const chat of state.chats.values()) {
+      if (state.sourceFilter !== 'all' && chat.source !== state.sourceFilter) continue;
+      for (const msg of chat.allMessages) {
+        if (msg.author) authors.add(msg.author);
+      }
+    }
+
+    if (state.authorFilter !== 'all' && !authors.has(state.authorFilter)) {
+      state.authorFilter = 'all';
+    }
+
+    const sorted = Array.from(authors).sort((a, b) => a.localeCompare(b, 'ru'));
+    el.authorFilter.replaceChildren();
+
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = sorted.length ? `Все авторы (${sorted.length})` : 'Все авторы';
+    el.authorFilter.appendChild(allOpt);
+
+    for (const name of sorted) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      el.authorFilter.appendChild(opt);
+    }
+
+    el.authorFilter.value = state.authorFilter;
+    el.btnResetFilters.classList.toggle('hidden', !hasMetaFilters());
+  }
+
+  function getChatSearchMatches(chat, terms) {
+    if (!chat || !terms.length) return [];
+    const bounds = getMetaFilterBounds();
+    const sorted = getSortedAllMessages(chat);
+    return sorted.filter(msg =>
+      itemMatchesBounds(msg.author, msg.date, bounds) && textMatchesTerms(msg.searchNorm, terms)
+    );
+  }
+
+  function updateSearchNavBar(matches) {
+    const terms = parseQueryTerms(state.searchQuery);
+    if (!terms.length) {
+      el.searchNavBar.classList.add('hidden');
+      state.activeHitMsgId = null;
+      return;
+    }
+
+    el.searchNavBar.classList.remove('hidden');
+    if (!matches.length) {
+      el.searchHitCounter.textContent = '0 / 0';
+      el.btnPrevHit.disabled = true;
+      el.btnNextHit.disabled = true;
+      state.activeHitMsgId = null;
+      return;
+    }
+
+    if (state.activeHitIndex >= matches.length) state.activeHitIndex = 0;
+    if (state.activeHitIndex < 0) state.activeHitIndex = matches.length - 1;
+
+    state.activeHitMsgId = matches[state.activeHitIndex].id;
+    el.searchHitCounter.textContent = `${state.activeHitIndex + 1} / ${matches.length}`;
+    el.btnPrevHit.disabled = matches.length < 2;
+    el.btnNextHit.disabled = matches.length < 2;
+  }
+
+  function jumpSearchHit(delta) {
+    if (state.view !== 'chats') return;
+    const chat = state.chats.get(state.selectedChatUid);
+    if (!chat) return;
+
+    const terms = parseQueryTerms(state.searchQuery);
+    const matches = getChatSearchMatches(chat, terms);
+    if (!matches.length) return;
+
+    state.activeHitIndex = (state.activeHitIndex + delta + matches.length) % matches.length;
+    const targetMsg = matches[state.activeHitIndex];
+    state.activeHitMsgId = targetMsg.id;
+
+    if (chat.chatGptTree) {
+      const switched = revealChatGptNode(chat, targetMsg.id);
+      if (switched) saveChatsToDb([chat]);
+    }
+
+    state.pendingJumpMsgId = targetMsg.id;
+    renderSelectedChat(false);
+  }
+
+  // === ВЕРХНЯЯ ПАНЕЛЬ ОКНА СООБЩЕНИЙ ===
+  function createTopWindowBar(hiddenBefore) {
+    const bar = document.createElement('div');
+    bar.style.display = 'flex';
+    bar.style.alignItems = 'center';
+    bar.style.justifyContent = 'center';
+    bar.style.flexWrap = 'wrap';
+    bar.style.gap = '8px';
+    bar.style.alignSelf = 'center';
+    bar.style.padding = '8px 12px';
+    bar.style.background = 'var(--bg-sidebar)';
+    bar.style.border = '1px solid var(--border)';
+    bar.style.borderRadius = 'var(--radius-sm)';
+
+    const step = Math.min(PAGE_SIZE, hiddenBefore);
+    const earlierBtn = document.createElement('button');
+    earlierBtn.type = 'button';
+    earlierBtn.className = 'btn btn-secondary btn-sm';
+    earlierBtn.textContent = `↑ Показать ранние (+${step} • выше ${hiddenBefore})`;
+    earlierBtn.addEventListener('click', () => {
+      const prevHeight = el.messagesContainer.scrollHeight;
+      const prevTop = el.messagesContainer.scrollTop;
+      state.windowStart = Math.max(0, state.windowStart - PAGE_SIZE);
+      renderSelectedChat(false);
+      el.messagesContainer.scrollTop = prevTop + (el.messagesContainer.scrollHeight - prevHeight);
+    });
+
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'btn btn-ghost btn-sm';
+    startBtn.textContent = '⏮ В начало';
+    startBtn.addEventListener('click', () => {
+      resetWindow();
+      renderSelectedChat(false);
+      el.messagesContainer.scrollTop = 0;
+    });
+
+    bar.append(earlierBtn, startBtn);
+    return bar;
+  }
+
+  // === БЕЗОПАСНЫЙ РЕНДЕРИНГ С ПОДСВЕТКОЙ ПОИСКА ===
+  function appendHighlightedText(container, text, terms) {
+    const str = String(text || '');
+    if (!terms.length) {
+      container.appendChild(document.createTextNode(str));
+      return;
+    }
+
+    const wordRe = /[a-zA-Zа-яА-ЯёЁ0-9_]+/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = wordRe.exec(str)) !== null) {
+      if (match.index > lastIndex) {
+        container.appendChild(document.createTextNode(str.slice(lastIndex, match.index)));
+      }
+      const word = match[0];
+      const normWord = normalizeText(word);
+      const isHit = terms.some(t => tokenMatchesTerm(normWord, t));
+      if (isHit) {
+        const mark = document.createElement('mark');
+        mark.className = 'search-hit';
+        mark.textContent = word;
+        container.appendChild(mark);
+      } else {
+        container.appendChild(document.createTextNode(word));
+      }
+      lastIndex = match.index + word.length;
+    }
+
+    if (lastIndex < str.length) {
+      container.appendChild(document.createTextNode(str.slice(lastIndex)));
+    }
+  }
+
+  function renderStats() {
+    if (!state.chats.size) {
+      el.statsBar.textContent = state.dbReady
+        ? 'Нет загруженных архивов (IndexedDB готова)'
+        : 'Нет загруженных архивов';
+      return;
+    }
+    let totalMsgs = 0;
+    for (const chat of state.chats.values()) {
+      totalMsgs += chat.allMessages.length;
+    }
+    const { links, code, files } = state.catalogCache;
+    const storageNote = state.dbReady ? ' • сохранено' : '';
+    const mediaNote = state.mediaFiles.size ? ` • лок. ${state.mediaFiles.size}` : '';
+    const privNote = state.maskSecrets ? ' • 🔒' : '';
+    el.statsBar.textContent = `${state.chats.size} чатов • ${totalMsgs} сообщ. • ${links.length} ссыл. • ${code.length} код • ${files.length} файл.${mediaNote}${storageNote}${privNote}`;
+  }
+
+  function getFilteredChats(terms) {
+    const list = [];
+    const metaActive = hasMetaFilters();
+    const bounds = getMetaFilterBounds();
+
+    for (const chat of state.chats.values()) {
+      if (state.sourceFilter !== 'all' && chat.source !== state.sourceFilter) continue;
+
+      let hitCount = 0;
+      let firstHitNodeId = null;
+      let metaMatchCount = 0;
+
+      if (terms.length || metaActive) {
+        const sortedMsgs = getSortedAllMessages(chat);
+        for (const msg of sortedMsgs) {
+          if (metaActive && !itemMatchesBounds(msg.author, msg.date, bounds)) continue;
+          metaMatchCount++;
+          if (terms.length && textMatchesTerms(msg.searchNorm, terms)) {
+            hitCount++;
+            if (!firstHitNodeId) firstHitNodeId = msg.id;
+          }
+        }
+
+        if (terms.length) {
+          const titleMatched = !metaActive && textMatchesTerms(chat.titleNorm, terms);
+          if (!hitCount && !titleMatched) continue;
+        } else if (metaActive && metaMatchCount === 0) {
+          continue;
+        }
+      }
+
+      list.push({ chat, hitCount, firstHitNodeId });
+    }
+
+    list.sort((a, b) => {
+      if (terms.length && b.hitCount !== a.hitCount) return b.hitCount - a.hitCount;
+      return b.chat.updatedAt - a.chat.updatedAt;
+    });
+    return list;
+  }
+
+  function renderChatList() {
+    const terms = parseQueryTerms(state.searchQuery);
+    const items = getFilteredChats(terms);
+    el.chatList.replaceChildren();
+
+    if (!state.chats.size) {
+      const div = document.createElement('div');
+      div.className = 'sidebar-empty';
+      div.textContent = 'Пока пусто. Загрузи JSON/HTML-файлы или перетащи папку в окно.';
+      el.chatList.appendChild(div);
+      return;
+    }
+
+    if (!items.length) {
+      const div = document.createElement('div');
+      div.className = 'sidebar-empty';
+      div.textContent = 'По текущему фильтру и поиску ничего не найдено.';
+      el.chatList.appendChild(div);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const { chat, hitCount, firstHitNodeId } of items) {
+      const card = document.createElement('div');
+      card.className = 'chat-item';
+      if (state.view === 'chats' && chat.uid === state.selectedChatUid) {
+        card.classList.add('active');
+      }
+
+      const top = document.createElement('div');
+      top.className = 'chat-item-top';
+
+      const title = document.createElement('div');
+      title.className = 'chat-item-title';
+      appendHighlightedText(title, chat.title, terms);
+
+      const date = document.createElement('div');
+      date.className = 'chat-item-date';
+      date.textContent = formatShortDate(chat.updatedAt);
+
+      top.append(title, date);
+
+      const bottom = document.createElement('div');
+      bottom.className = 'chat-item-bottom';
+
+      const badge = document.createElement('span');
+      badge.className = `badge badge-${chat.source}`;
+      badge.textContent = SOURCE_LABELS[chat.source] || chat.source;
+
+      const preview = document.createElement('div');
+      preview.className = 'chat-item-preview';
+      const lastMsg = chat.messages[chat.messages.length - 1];
+      preview.textContent = lastMsg ? truncate(displayText(lastMsg.plainText), 55) : 'Пустой чат';
+
+      bottom.append(badge, preview);
+
+      if (terms.length && hitCount > 0) {
+        const hits = document.createElement('span');
+        hits.className = 'hit-count';
+        hits.textContent = String(hitCount);
+        hits.title = 'Совпадений в сообщениях';
+        bottom.appendChild(hits);
+      }
+
+      card.append(top, bottom);
+
+      card.addEventListener('click', () => {
+        state.view = 'chats';
+        state.selectedChatUid = chat.uid;
+        resetWindow();
+        state.activeHitIndex = 0;
+
+        if (terms.length && firstHitNodeId) {
+          if (chat.chatGptTree) {
+            const switched = revealChatGptNode(chat, firstHitNodeId);
+            if (switched) saveChatsToDb([chat]);
+          }
+          state.pendingJumpMsgId = firstHitNodeId;
+        } else {
+          state.pendingJumpMsgId = null;
+        }
+
+        saveMetaToDb('selectedChatUid', chat.uid);
+        syncTabsUi();
+        renderAll(true);
+      });
+
+      fragment.appendChild(card);
+    }
+
+    el.chatList.appendChild(fragment);
+  }
+
+  function renderMessageBubble(chat, msg, terms) {
+    const bubble = document.createElement('article');
+    bubble.className = msg.isOut ? 'msg msg-out' : 'msg';
+    if (terms.length && state.activeHitMsgId === msg.id) {
+      bubble.classList.add('msg-hit-active');
+    }
+    bubble.dataset.msgId = msg.id;
+
+    const header = document.createElement('div');
+    header.className = 'msg-header';
+
+    const author = document.createElement('span');
+    author.className = 'msg-author';
+    author.textContent = getDisplayAuthor(chat, msg);
+
+    const date = document.createElement('span');
+    date.className = 'msg-date';
+    date.textContent = msg.dateStr;
+    if (msg.date) {
+      date.title = formatDateTimeFull(msg.date);
+    }
+
+    header.append(author, date);
+    bubble.appendChild(header);
+
+    if (msg.replyPreview) {
+      const reply = document.createElement('div');
+      reply.className = 'msg-reply';
+      reply.textContent = `↪ ${displayText(msg.replyPreview)}`;
+      bubble.appendChild(reply);
+    }
+
+    let textBlock = null;
+    const ensureTextBlock = () => {
+      if (!textBlock) {
+        textBlock = document.createElement('div');
+        textBlock.className = 'msg-text';
+        bubble.appendChild(textBlock);
+      }
+      return textBlock;
+    };
+
+    for (const part of msg.parts) {
+      if (part.type === 'text') {
+        if (!part.text) continue;
+        appendHighlightedText(ensureTextBlock(), displayText(part.text), terms);
+      } else if (part.type === 'link') {
+        const hasSecretInUrl =
+          state.maskSecrets &&
+          (maskSecrets(part.href).count > 0 || maskSecrets(part.text).count > 0);
+        if (hasSecretInUrl) {
+          const span = document.createElement('span');
+          span.className = 'secret-masked-link';
+          span.title = 'Ссылка содержит скрытый токен или ключ';
+          appendHighlightedText(span, displayText(part.text), terms);
+          ensureTextBlock().appendChild(span);
+        } else {
+          const a = document.createElement('a');
+          a.href = part.href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          appendHighlightedText(a, displayText(part.text), terms);
+          ensureTextBlock().appendChild(a);
+        }
+      } else if (part.type === 'code') {
+        textBlock = null;
+        const wrap = document.createElement('div');
+        wrap.className = 'code-wrap';
+
+        const toolbar = document.createElement('div');
+        toolbar.className = 'code-toolbar';
+
+        const lang = document.createElement('span');
+        lang.className = 'code-lang';
+        lang.textContent = part.language || 'code';
+
+        const shownCode = displayText(part.text);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-ghost btn-sm code-copy-btn';
+        copyBtn.textContent = 'Копировать';
+        copyBtn.addEventListener('click', async () => {
+          const ok = await copyText(shownCode);
+          if (ok) {
+            copyBtn.textContent = 'Скопировано ✓';
+            showToast(state.maskSecrets ? 'Код скопирован (секреты скрыты)' : 'Код скопирован');
+            setTimeout(() => {
+              copyBtn.textContent = 'Копировать';
+            }, 1800);
+          } else {
+            showToast('Не удалось скопировать автоматически');
+          }
+        });
+
+        toolbar.append(lang, copyBtn);
+
+        const pre = document.createElement('pre');
+        pre.className = 'code-block';
+        appendHighlightedText(pre, shownCode, terms);
+
+        wrap.append(toolbar, pre);
+        bubble.appendChild(wrap);
+      } else if (part.type === 'thinking') {
+        textBlock = null;
+        const details = document.createElement('details');
+        details.className = 'thinking-box';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Размышления модели (thinking)';
+        const body = document.createElement('div');
+        body.style.marginTop = '6px';
+        body.style.whiteSpace = 'pre-wrap';
+        appendHighlightedText(body, displayText(part.text), terms);
+        details.append(summary, body);
+        bubble.appendChild(details);
+      } else if (part.type === 'media') {
+        textBlock = null;
+        const mediaDiv = document.createElement('div');
+        mediaDiv.className = 'msg-media';
+        const localFile = getMediaFile(part.path);
+        if (localFile && part.kind === 'photo') {
+          const img = document.createElement('img');
+          img.src = createObjectUrlTracked(localFile);
+          img.alt = part.fileName || 'Фото';
+          img.style.maxWidth = '100%';
+          img.style.maxHeight = '320px';
+          img.style.borderRadius = '8px';
+          img.style.display = 'block';
+          img.style.marginBottom = '4px';
+          mediaDiv.appendChild(img);
+        } else if (localFile && (part.kind === 'voice' || part.kind === 'audio')) {
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.src = createObjectUrlTracked(localFile);
+          audio.style.maxWidth = '100%';
+          audio.style.marginBottom = '4px';
+          mediaDiv.appendChild(audio);
+        }
+        const caption = document.createElement('div');
+        const sizeNote = localFile ? ` • ${formatBytes(localFile.size)}` : '';
+        appendHighlightedText(caption, `📎 ${part.label}${sizeNote}`, terms);
+        mediaDiv.appendChild(caption);
+        bubble.appendChild(mediaDiv);
+      }
+    }
+
+    if (msg.branchInfo) {
+      const { parentId, index, total, siblingIds } = msg.branchInfo;
+      const bar = document.createElement('div');
+      bar.className = 'branch-controls';
+
+      const prevBtn = document.createElement('button');
+      prevBtn.className = 'branch-btn';
+      prevBtn.type = 'button';
+      prevBtn.textContent = '◀';
+      prevBtn.disabled = index === 0;
+      prevBtn.title = 'Предыдущий вариант ответа';
+      prevBtn.addEventListener('click', () => {
+        if (index > 0) {
+          chat.chatGptTree.branchSelection.set(parentId, siblingIds[index - 1]);
+          chat.messages = buildChatGptActivePath(chat.chatGptTree);
+          saveChatsToDb([chat]);
+          renderSelectedChat(false);
+        }
+      });
+
+      const label = document.createElement('span');
+      label.textContent = `Ветка ${index + 1} / ${total}`;
+
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'branch-btn';
+      nextBtn.type = 'button';
+      nextBtn.textContent = '▶';
+      nextBtn.disabled = index >= total - 1;
+      nextBtn.title = 'Следующий вариант ответа';
+      nextBtn.addEventListener('click', () => {
+        if (index < total - 1) {
+          chat.chatGptTree.branchSelection.set(parentId, siblingIds[index + 1]);
+          chat.messages = buildChatGptActivePath(chat.chatGptTree);
+          saveChatsToDb([chat]);
+          renderSelectedChat(false);
+        }
+      });
+
+      bar.append(prevBtn, label, nextBtn);
+      bubble.appendChild(bar);
+    }
+
+    return bubble;
+  }
+
+  function renderSelectedChat(scrollToFirstHit = false) {
+    const chat = state.chats.get(state.selectedChatUid);
+    if (!chat) {
+      el.chatView.classList.add('hidden');
+      return;
+    }
+
+    const terms = parseQueryTerms(state.searchQuery);
+    const metaActive = hasMetaFilters();
+    const bounds = getMetaFilterBounds();
+    const matches = getChatSearchMatches(chat, terms);
+    updateSearchNavBar(matches);
+
+    const visibleMessages = metaActive
+      ? chat.messages.filter(m => itemMatchesBounds(m.author, m.date, bounds))
+      : chat.messages;
+
+    el.chatSourceBadge.className = `badge badge-${chat.source}`;
+    el.chatSourceBadge.textContent = SOURCE_LABELS[chat.source] || chat.source;
+    el.chatTitle.textContent = chat.title;
+
+    const isTg = chat.source === 'telegram';
+  el.btnSetMe.classList.toggle('hidden', !isTg);
+  if (isTg) {
+    const myMsg = chat.messages.find(m => m.isOut);
+    el.btnSetMe.textContent = myMsg ? `Я: ${truncate(myMsg.author, 16)}` : 'Я: ?';
+  }
+
+    const branchCountNote =
+      chat.chatGptTree && chat.allMessages.length > chat.messages.length
+        ? ` (всего узлов с ветками: ${chat.allMessages.length})`
+        : '';
+    const filterNote = metaActive
+      ? ` • по фильтру: ${visibleMessages.length} из ${chat.messages.length}`
+      : '';
+
+    revokeAllObjectUrls();
+    el.messagesContainer.replaceChildren();
+
+    if (!visibleMessages.length) {
+      el.chatMeta.textContent = `${chat.messages.length} сообщений${branchCountNote}${filterNote} • обновлено ${formatDateTime(chat.updatedAt)}`;
+      const empty = document.createElement('div');
+      empty.className = 'sidebar-empty';
+      empty.textContent = metaActive
+        ? 'В этом чате нет сообщений, подходящих под фильтр по автору или дате.'
+        : 'В этом чате пока нет сообщений.';
+      el.messagesContainer.appendChild(empty);
+      el.loadMoreBar.classList.add('hidden');
+      state.pendingJumpMsgId = null;
+      return;
+    }
+
+    const targetJumpId = state.pendingJumpMsgId || (scrollToFirstHit && matches.length ? matches[state.activeHitIndex].id : null);
+    if (targetJumpId) {
+      const hitIdx = visibleMessages.findIndex(m => m.id === targetJumpId);
+      if (hitIdx !== -1 && (hitIdx < state.windowStart || hitIdx >= state.windowEnd)) {
+        centerWindowOn(hitIdx, visibleMessages.length);
+      }
+    }
+
+    state.windowStart = Math.max(0, Math.min(state.windowStart, visibleMessages.length - 1));
+    state.windowEnd = Math.min(visibleMessages.length, Math.max(state.windowEnd, state.windowStart + 1));
+
+    const slice = visibleMessages.slice(state.windowStart, state.windowEnd);
+    const rangeNote = visibleMessages.length > slice.length
+      ? ` • показаны ${state.windowStart + 1}–${state.windowEnd} из ${visibleMessages.length}`
+      : '';
+    el.chatMeta.textContent = `${chat.messages.length} сообщений${branchCountNote}${filterNote}${rangeNote} • обновлено ${formatDateTime(chat.updatedAt)}`;
+
+    const fragment = document.createDocumentFragment();
+    if (state.windowStart > 0) {
+      fragment.appendChild(createTopWindowBar(state.windowStart));
+    }
+    let lastDayKey = '';
+    for (const msg of slice) {
+      const dayKey = msg.date ? formatDateKey(msg.date) : '';
+      if (dayKey && dayKey !== lastDayKey) {
+        const divider = document.createElement('div');
+        divider.className = 'date-divider';
+        divider.textContent = formatShortDate(msg.date);
+        fragment.appendChild(divider);
+        lastDayKey = dayKey;
+      }
+      fragment.appendChild(renderMessageBubble(chat, msg, terms));
+    }
+    el.messagesContainer.appendChild(fragment);
+
+    if (state.windowEnd < visibleMessages.length) {
+      el.loadMoreBar.classList.remove('hidden');
+      const remain = visibleMessages.length - state.windowEnd;
+      const nextStep = Math.min(PAGE_SIZE, remain);
+      el.btnLoadMore.textContent = `Показать ещё ниже (+${nextStep} • осталось ${remain})`;
+    } else {
+      el.loadMoreBar.classList.add('hidden');
+    }
+
+    if (targetJumpId) {
+      flashAndScrollToMessage(targetJumpId, terms.length > 0);
+      state.pendingJumpMsgId = null;
+    } else if (scrollToFirstHit) {
+      el.messagesContainer.scrollTop = 0;
+    }
+  }
+
+  function renderCatalog() {
+    const viewTitles = {
+      links: 'Все ссылки',
+      code: 'Все фрагменты кода',
+      files: 'Все файлы и медиа'
+    };
+    el.catalogTitle.textContent = viewTitles[state.view] || '';
+    el.btnAuditMedia.classList.toggle('hidden', state.view !== 'files');
+    if (state.view !== 'files') {
+      el.mediaAuditPanel.classList.add('hidden');
+    }
+
+    const globalTerms = parseQueryTerms(state.searchQuery);
+    const localTerms = parseQueryTerms(state.catalogFilter);
+    const terms = [...globalTerms, ...localTerms];
+    const bounds = getMetaFilterBounds();
+
+    const sourceList = state.catalogCache[state.view] || [];
+    const filtered = sourceList.filter(item => {
+      if (state.sourceFilter !== 'all' && item.source !== state.sourceFilter) return false;
+      if (!itemMatchesBounds(item.author, item.date, bounds)) return false;
+      if (!terms.length) return true;
+      const haystack = normalizeText(
+        `${item.chatTitle} ${item.author} ${item.href || ''} ${item.text || ''} ${item.domain || ''} ${item.code || ''} ${item.language || ''} ${item.fileName || ''} ${item.label || ''}`
+      );
+      return textMatchesTerms(haystack, terms);
+    });
+
+    el.catalogMeta.textContent = `${filtered.length} из ${sourceList.length}`;
+    el.catalogList.replaceChildren();
+
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sidebar-empty';
+      empty.textContent = 'В этом разделе пока пусто или ничего не подходит под фильтр.';
+      el.catalogList.appendChild(empty);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const item of filtered.slice(0, 300)) {
+      const card = document.createElement('article');
+      card.className = 'catalog-card';
+
+      const top = document.createElement('div');
+      top.className = 'catalog-card-top';
+
+      const badge = document.createElement('span');
+      badge.className = `badge badge-${item.source}`;
+      badge.textContent = SOURCE_LABELS[item.source] || item.source;
+      top.appendChild(badge);
+
+      const meta = document.createElement('span');
+      meta.className = 'catalog-card-meta';
+      meta.textContent = `${item.chatTitle} • ${item.author} • ${item.dateStr}`;
+      top.appendChild(meta);
+
+      const jumpBtn = document.createElement('button');
+      jumpBtn.className = 'btn btn-ghost btn-sm';
+      jumpBtn.style.marginLeft = 'auto';
+      jumpBtn.textContent = 'Открыть чат';
+      jumpBtn.addEventListener('click', () => {
+        const targetChat = state.chats.get(item.chatUid);
+        if (!targetChat) return;
+
+        state.view = 'chats';
+        state.selectedChatUid = item.chatUid;
+        resetWindow();
+
+        if (!itemMatchesMetaFilters(item.author, item.date)) {
+          resetMetaFilters();
+        }
+
+        if (targetChat.chatGptTree && item.msgId) {
+          const switched = revealChatGptNode(targetChat, item.msgId);
+          if (switched) saveChatsToDb([targetChat]);
+        }
+
+        state.pendingJumpMsgId = item.msgId || null;
+        saveMetaToDb('selectedChatUid', item.chatUid);
+        syncTabsUi();
+        renderAll(false);
+      });
+      top.appendChild(jumpBtn);
+
+      card.appendChild(top);
+
+      if (state.view === 'links') {
+        const hasSecretInUrl =
+          state.maskSecrets &&
+          (maskSecrets(item.href).count > 0 || maskSecrets(item.text).count > 0);
+        if (hasSecretInUrl) {
+          const span = document.createElement('span');
+          span.className = 'secret-masked-link';
+          appendHighlightedText(span, displayText(item.text || item.href), terms);
+          card.appendChild(span);
+        } else {
+          const a = document.createElement('a');
+          a.className = 'catalog-card-link';
+          a.href = item.href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          appendHighlightedText(a, displayText(item.text || item.href), terms);
+          card.appendChild(a);
+        }
+
+        if (item.text !== item.href) {
+          const urlLine = document.createElement('div');
+          urlLine.className = 'catalog-card-meta';
+          appendHighlightedText(urlLine, `${item.domain} — ${displayText(item.href)}`, terms);
+          card.appendChild(urlLine);
+        }
+      } else if (state.view === 'code') {
+        const langRow = document.createElement('div');
+        langRow.className = 'catalog-card-top';
+
+        const langTag = document.createElement('span');
+        langTag.className = 'badge';
+        langTag.textContent = item.language;
+
+        const shownCode = displayText(item.code);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'btn btn-secondary btn-sm';
+        copyBtn.textContent = 'Копировать';
+        copyBtn.addEventListener('click', async () => {
+          const ok = await copyText(shownCode);
+          if (ok) {
+            copyBtn.textContent = 'Скопировано ✓';
+            showToast(state.maskSecrets ? 'Код скопирован (секреты скрыты)' : 'Код скопирован');
+            setTimeout(() => {
+              copyBtn.textContent = 'Копировать';
+            }, 1800);
+          } else {
+            showToast('Не удалось скопировать автоматически');
+          }
+        });
+
+        langRow.append(langTag, copyBtn);
+        card.appendChild(langRow);
+
+        const pre = document.createElement('pre');
+        pre.className = 'code-block';
+        appendHighlightedText(pre, shownCode, terms);
+        card.appendChild(pre);
+      } else if (state.view === 'files') {
+        const localFile = getMediaFile(item.path);
+        const title = document.createElement('div');
+        title.style.fontWeight = '600';
+        const sizeNote = localFile ? ` • ${formatBytes(localFile.size)}` : '';
+        appendHighlightedText(title, `${item.label}${sizeNote}`, terms);
+        card.appendChild(title);
+
+        const pathLine = document.createElement('div');
+        pathLine.className = 'catalog-card-meta';
+        pathLine.textContent = `Путь: ${item.path}${item.mime ? ` • ${item.mime}` : ''}`;
+        card.appendChild(pathLine);
+      }
+
+      fragment.appendChild(card);
+    }
+
+    el.catalogList.appendChild(fragment);
+  }
+
+  function syncTabsUi() {
+    el.viewTabs.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.view === state.view);
+    });
+    el.sourceFilters.querySelectorAll('.chip').forEach(chip => {
+      chip.classList.toggle('active', chip.dataset.source === state.sourceFilter);
+    });
+  }
+
+  function renderAll(scrollToFirstHit = false) {
+    populateAuthorFilter();
+    renderFolderChips();
+    renderStats();
+    renderChatList();
+
+    if (!state.chats.size) {
+      el.emptyState.classList.remove('hidden');
+      el.chatView.classList.add('hidden');
+      el.catalogView.classList.add('hidden');
+      return;
+    }
+
+    el.emptyState.classList.add('hidden');
+
+    if (state.view === 'chats') {
+      el.catalogView.classList.add('hidden');
+      if (state.selectedChatUid && state.chats.has(state.selectedChatUid)) {
+        el.chatView.classList.remove('hidden');
+        renderSelectedChat(scrollToFirstHit);
+      } else {
+        el.chatView.classList.add('hidden');
+        el.emptyState.classList.remove('hidden');
+      }
+    } else {
+      el.chatView.classList.add('hidden');
+      el.catalogView.classList.remove('hidden');
+      renderCatalog();
+    }
+  }
+
+  // === ЭКСПОРТ ТЕКУЩЕГО ЧАТА В MARKDOWN ===
+  function exportCurrentChatToMarkdown() {
+    const chat = state.chats.get(state.selectedChatUid);
+    if (!chat) return;
+
+    const lines = [
+      `# ${chat.title}`,
+      '',
+      `- Источник: ${SOURCE_LABELS[chat.source] || chat.source}`,
+      `- Сообщений в ветке: ${chat.messages.length}`,
+      `- Экспортировано: ${formatDateTime(Date.now())}`
+    ];
+    if (state.maskSecrets) {
+      lines.push('- Приватность: секреты и токены замаскированы');
+    }
+    lines.push('', '---', '');
+
+    for (const msg of chat.messages) {
+      lines.push(`### ${getDisplayAuthor(chat, msg)} — ${msg.dateStr}`);
+      if (msg.replyPreview) {
+        lines.push(`> ↪ ${displayText(msg.replyPreview)}`);
+        lines.push('');
+      }
+      for (const p of msg.parts) {
+        if (p.type === 'text') {
+          lines.push(displayText(p.text));
+        } else if (p.type === 'link') {
+          const maskedUrl = displayText(p.href);
+          const maskedTxt = displayText(p.text);
+          if (state.maskSecrets && maskedUrl !== p.href) {
+            lines.push('\x60' + maskedUrl + '\x60');
+          } else {
+            lines.push(`[${maskedTxt}](${maskedUrl})`);
+          }
+        } else if (p.type === 'code') {
+          lines.push('');
+          lines.push(CODE_FENCE + (p.language || ''));
+          lines.push(displayText(p.text));
+          lines.push(CODE_FENCE);
+          lines.push('');
+        } else if (p.type === 'thinking') {
+          lines.push(`<details><summary>Размышления модели</summary>\n\n${displayText(p.text)}\n\n</details>`);
+        } else if (p.type === 'media') {
+          lines.push(`*📎 ${p.label} (${p.path})*`);
+        }
+      }
+      lines.push('', '---', '');
+    }
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const suffix = state.maskSecrets ? '_masked' : '';
+    a.download = `${sanitizeFileName(chat.title)}${suffix}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(state.maskSecrets ? 'Диалог сохранён в .md (секреты скрыты)' : 'Диалог сохранён в .md');
+  }
+
+  // === ОБРАБОТЧИКИ СОБЫТИЙ ===
+  el.btnTogglePrivacy.addEventListener('click', () => {
+    state.maskSecrets = !state.maskSecrets;
+    syncPrivacyBtn();
+    saveMetaToDb('maskSecrets', state.maskSecrets);
+    renderAll(false);
+    if (state.maskSecrets) {
+      const hiddenCount = countSecretsAcrossArchive();
+      showToast(hiddenCount > 0
+        ? `Режим приватности включён • скрыто секретов: ${hiddenCount}`
+        : 'Режим приватности включён (похожих на секреты строк не найдено)');
+    } else {
+      showToast('Режим приватности выключен');
+    }
+  });
+
+  el.btnAddFiles.addEventListener('click', () => el.fileInput.click());
+  el.btnEmptyAddFiles.addEventListener('click', () => el.fileInput.click());
+  el.btnAddFolder.addEventListener('click', () => el.folderInput.click());
+  el.btnEmptyAddFolder.addEventListener('click', () => el.folderInput.click());
+
+  el.fileInput.addEventListener('change', async e => {
+    await handleFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  el.folderInput.addEventListener('change', async e => {
+    await handleFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  el.btnDeleteChat.addEventListener('click', async () => {
+    const uid = state.selectedChatUid;
+    const chat = state.chats.get(uid);
+    if (!chat) return;
+    if (!window.confirm(`Удалить чат «${chat.title}» из просмотрщика и памяти браузера?`)) return;
+
+    state.chats.delete(uid);
+    await deleteChatFromDb(uid);
+    rebuildCatalog();
+
+    if (state.chats.size > 0) {
+      const sorted = Array.from(state.chats.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+      state.selectedChatUid = sorted[0].uid;
+      await saveMetaToDb('selectedChatUid', state.selectedChatUid);
+    } else {
+      state.selectedChatUid = null;
+      await saveMetaToDb('selectedChatUid', null);
+    }
+
+    resetWindow();
+    state.activeHitIndex = 0;
+    state.activeHitMsgId = null;
+    state.pendingJumpMsgId = null;
+    renderAll(true);
+    showToast(`Чат «${chat.title}» удалён`);
+  });
+
+  el.btnSetMe.addEventListener('click', async () => {
+  const chat = state.chats.get(state.selectedChatUid);
+  if (!chat || chat.source !== 'telegram') return;
+  const authors = Array.from(new Set(chat.allMessages.map(m => m.author).filter(Boolean)));
+  if (!authors.length) return;
+  const listText = authors.map((a, i) => `${i + 1}. ${a}`).join('\n');
+  const answer = window.prompt(`Кто вы в этом чате? Введите номер:\n${listText}`, '1');
+  const idx = Number(answer) - 1;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= authors.length) return;
+
+  const myName = authors[idx];
+  for (const msg of chat.allMessages) {
+    msg.isOut = msg.author === myName;
+  }
+  await saveChatsToDb([chat]);
+  renderSelectedChat(false);
+  showToast(`Теперь «${myName}» помечается как (Вы)`);
+  });
+
+  el.btnClearAll.addEventListener('click', async () => {
+    if (!state.chats.size && !state.mediaFiles.size) return;
+    const confirmed = window.confirm('Удалить все загруженные и сохранённые в браузере архивы?');
+    if (!confirmed) return;
+
+    revokeAllObjectUrls();
+    state.chats.clear();
+    state.mediaFiles.clear();
+    state.catalogCache = { links: [], code: [], files: [] };
+    state.selectedChatUid = null;
+    resetWindow();
+    state.activeHitIndex = 0;
+    state.activeHitMsgId = null;
+    state.pendingJumpMsgId = null;
+    el.mediaAuditPanel.classList.add('hidden');
+    resetMetaFilters();
+
+    await clearDb();
+    renderAll();
+    showToast('Архивы и локальная база очищены');
+  });
+
+  let searchTimer = null;
+  function applySearchNow() {
+    clearTimeout(searchTimer);
+    state.searchQuery = el.searchInput.value;
+    state.activeHitIndex = 0;
+    renderAll(true);
+  }
+
+  el.searchInput.addEventListener('input', () => {
+    const val = el.searchInput.value;
+    el.btnClearSearch.classList.toggle('hidden', !val);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.searchQuery = val;
+      state.activeHitIndex = 0;
+      renderAll(true);
+    }, 120);
+  });
+
+  el.searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (el.searchInput.value !== state.searchQuery) {
+        applySearchNow();
+      } else {
+        jumpSearchHit(e.shiftKey ? -1 : 1);
+      }
+    }
+  });
+
+  el.btnClearSearch.addEventListener('click', () => {
+    el.searchInput.value = '';
+    el.btnClearSearch.classList.add('hidden');
+    state.searchQuery = '';
+    state.activeHitIndex = 0;
+    state.activeHitMsgId = null;
+    renderAll();
+    el.searchInput.focus();
+  });
+
+  el.btnPrevHit.addEventListener('click', () => jumpSearchHit(-1));
+  el.btnNextHit.addEventListener('click', () => jumpSearchHit(1));
+
+  el.authorFilter.addEventListener('change', () => {
+    state.authorFilter = el.authorFilter.value;
+    state.activeHitIndex = 0;
+    resetWindow();
+    renderAll(true);
+  });
+
+  el.dateFromFilter.addEventListener('change', () => {
+    state.dateFrom = el.dateFromFilter.value;
+    state.activeHitIndex = 0;
+    resetWindow();
+    renderAll(true);
+  });
+
+  el.dateToFilter.addEventListener('change', () => {
+    state.dateTo = el.dateToFilter.value;
+    state.activeHitIndex = 0;
+    resetWindow();
+    renderAll(true);
+  });
+
+  el.btnResetFilters.addEventListener('click', () => {
+    resetMetaFilters();
+    resetWindow();
+    renderAll(true);
+  });
+
+  el.catalogFilterInput.addEventListener('input', () => {
+    state.catalogFilter = el.catalogFilterInput.value;
+    if (state.view !== 'chats') renderCatalog();
+  });
+
+  el.btnAuditMedia.addEventListener('click', runMediaAudit);
+
+  el.viewTabs.addEventListener('click', e => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    state.view = btn.dataset.view;
+    syncTabsUi();
+    renderAll();
+  });
+
+  el.sourceFilters.addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    state.sourceFilter = chip.dataset.source;
+    syncTabsUi();
+    renderAll();
+  });
+
+  el.btnLoadMore.addEventListener('click', () => {
+    state.windowEnd += PAGE_SIZE;
+    renderSelectedChat(false);
+  });
+
+  el.btnExportMd.addEventListener('click', exportCurrentChatToMarkdown);
+
+  // Drag & Drop файлов и папок на всё окно
+  let dragDepth = 0;
+  window.addEventListener('dragenter', e => {
+    e.preventDefault();
+    dragDepth++;
+    el.dropOverlay.classList.remove('hidden');
+    if (el.dropZone) el.dropZone.classList.add('drag-active');
+  });
+
+  window.addEventListener('dragover', e => {
+    e.preventDefault();
+  });
+
+  window.addEventListener('dragleave', e => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      el.dropOverlay.classList.add('hidden');
+      if (el.dropZone) el.dropZone.classList.remove('drag-active');
+    }
+  });
+
+  window.addEventListener('drop', async e => {
+    e.preventDefault();
+    dragDepth = 0;
+    el.dropOverlay.classList.add('hidden');
+    if (el.dropZone) el.dropZone.classList.remove('drag-active');
+    const droppedFiles = await extractFilesFromDataTransfer(e.dataTransfer);
+    await handleFiles(droppedFiles);
+  });
+
+  // === ЛАЙТБОКС ДЛЯ ПРОСМОТРА ФОТО ===
+  let lightboxItems = [];
+  let lightboxIdx = 0;
+
+  function showLightboxAt(index) {
+    if (!lightboxItems.length) return;
+    lightboxIdx = (index + lightboxItems.length) % lightboxItems.length;
+    const item = lightboxItems[lightboxIdx];
+    el.lightboxImg.src = item.src;
+    el.lightboxImg.alt = item.caption || 'Фото';
+    const counter = lightboxItems.length > 1 ? ` (${lightboxIdx + 1} / ${lightboxItems.length})` : '';
+    el.lightboxCaption.textContent = (item.caption || 'Фото') + counter;
+    el.lightboxPrev.classList.toggle('hidden', lightboxItems.length < 2);
+    el.lightboxNext.classList.toggle('hidden', lightboxItems.length < 2);
+    el.lightbox.classList.remove('hidden');
+  }
+
+  function closeLightbox() {
+    el.lightbox.classList.add('hidden');
+    el.lightboxImg.removeAttribute('src');
+    lightboxItems = [];
+  }
+
+  el.messagesContainer.addEventListener('click', e => {
+    const img = e.target.closest('.msg-media img');
+    if (!img) return;
+    const allImgs = Array.from(el.messagesContainer.querySelectorAll('.msg-media img'));
+    lightboxItems = allImgs.map(node => ({
+      src: node.currentSrc || node.src,
+      caption: node.alt || 'Фото'
+    }));
+    showLightboxAt(Math.max(0, allImgs.indexOf(img)));
+  });
+
+  el.lightboxClose.addEventListener('click', closeLightbox);
+  el.lightboxPrev.addEventListener('click', () => showLightboxAt(lightboxIdx - 1));
+  el.lightboxNext.addEventListener('click', () => showLightboxAt(lightboxIdx + 1));
+  el.lightbox.addEventListener('click', e => {
+    if (e.target === el.lightbox) closeLightbox();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (el.lightbox.classList.contains('hidden')) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft') showLightboxAt(lightboxIdx - 1);
+    else if (e.key === 'ArrowRight') showLightboxAt(lightboxIdx + 1);
+  });
+
+  // === КОМАНДНАЯ ПАЛИТРА (CTRL + K) ===
+  let cmdItems = [];
+  let cmdActiveIdx = 0;
+
+  function buildCmdItems(query) {
+    const q = normalizeText(query).trim();
+    const actions = [
+      { group: 'Действия', label: 'Переключить режим «Секреты»', sub: state.maskSecrets ? '🔒 Сейчас скрыто' : '🔓 Сейчас открыто', run: () => el.btnTogglePrivacy.click() },
+      { group: 'Действия', label: 'Добавить файлы (JSON / HTML)', sub: '+ Файлы', run: () => el.fileInput.click() },
+      { group: 'Действия', label: 'Выбрать папку экспорта целиком', sub: 'Папка', run: () => el.folderInput.click() },
+      { group: 'Действия', label: 'Раздел: Чаты', sub: 'Вкладка', run: () => { state.view = 'chats'; syncTabsUi(); renderAll(); } },
+      { group: 'Действия', label: 'Раздел: Ссылки', sub: 'Вкладка', run: () => { state.view = 'links'; syncTabsUi(); renderAll(); } },
+      { group: 'Действия', label: 'Раздел: Код', sub: 'Вкладка', run: () => { state.view = 'code'; syncTabsUi(); renderAll(); } },
+      { group: 'Действия', label: 'Раздел: Файлы', sub: 'Вкладка', run: () => { state.view = 'files'; syncTabsUi(); renderAll(); } },
+      { group: 'Действия', label: 'Проверить дубликаты локальных файлов', sub: 'Аудит', run: () => { state.view = 'files'; syncTabsUi(); renderAll(); runMediaAudit(); } },
+      { group: 'Действия', label: 'Экспортировать текущий чат в Markdown (.md)', sub: 'Экспорт', run: () => { if (state.selectedChatUid) exportCurrentChatToMarkdown(); } },
+      { group: 'Действия', label: 'Сбросить поиск и фильтры', sub: 'Сброс', run: () => { el.searchInput.value = ''; state.searchQuery = ''; el.btnClearSearch.classList.add('hidden'); resetMetaFilters(); resetWindow(); renderAll(true); } }
+    ];
+
+    const chatEntries = Array.from(state.chats.values())
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(chat => ({
+        group: 'Чаты',
+        label: chat.title,
+        sub: `${SOURCE_LABELS[chat.source] || chat.source} • ${chat.messages.length} сообщ.`,
+        search: normalizeText(`${chat.title} ${chat.source}`),
+        run: () => {
+          state.view = 'chats';
+          state.selectedChatUid = chat.uid;
+          resetWindow();
+          state.activeHitIndex = 0;
+          state.pendingJumpMsgId = null;
+          saveMetaToDb('selectedChatUid', chat.uid);
+          syncTabsUi();
+          renderAll(true);
+        }
+      }));
+
+    const matchedActions = q
+      ? actions.filter(a => normalizeText(`${a.label} ${a.sub}`).includes(q))
+      : actions;
+    const matchedChats = q
+      ? chatEntries.filter(c => c.search.includes(q)).slice(0, 20)
+      : chatEntries.slice(0, 12);
+
+    return [...matchedActions, ...matchedChats];
+  }
+
+  function renderCmdList() {
+    cmdItems = buildCmdItems(el.cmdInput.value);
+    el.cmdList.replaceChildren();
+
+    if (!cmdItems.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cmd-empty';
+      empty.textContent = 'Ничего не найдено';
+      el.cmdList.appendChild(empty);
+      return;
+    }
+
+    if (cmdActiveIdx >= cmdItems.length) cmdActiveIdx = 0;
+    if (cmdActiveIdx < 0) cmdActiveIdx = cmdItems.length - 1;
+
+    let lastGroup = '';
+    cmdItems.forEach((item, idx) => {
+      if (item.group !== lastGroup) {
+        const sec = document.createElement('div');
+        sec.className = 'cmd-section';
+        sec.textContent = item.group;
+        el.cmdList.appendChild(sec);
+        lastGroup = item.group;
+      }
+
+      const row = document.createElement('div');
+      row.className = 'cmd-item' + (idx === cmdActiveIdx ? ' active' : '');
+      row.setAttribute('role', 'option');
+
+      const label = document.createElement('span');
+      label.textContent = item.label;
+      const sub = document.createElement('span');
+      sub.className = 'cmd-item-sub';
+      sub.textContent = item.sub;
+
+      row.append(label, sub);
+      row.addEventListener('mouseenter', () => {
+        cmdActiveIdx = idx;
+        el.cmdList.querySelectorAll('.cmd-item').forEach((n, i) => n.classList.toggle('active', i === idx));
+      });
+      row.addEventListener('click', () => {
+        closeCmdPalette();
+        item.run();
+      });
+
+      el.cmdList.appendChild(row);
+    });
+
+    const activeEl = el.cmdList.querySelector('.cmd-item.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openCmdPalette() {
+    el.cmdPalette.classList.remove('hidden');
+    el.cmdInput.value = '';
+    cmdActiveIdx = 0;
+    renderCmdList();
+    el.cmdInput.focus();
+  }
+
+  function closeCmdPalette() {
+    el.cmdPalette.classList.add('hidden');
+  }
+
+  el.cmdInput.addEventListener('input', () => {
+    cmdActiveIdx = 0;
+    renderCmdList();
+  });
+
+  el.cmdPalette.addEventListener('click', e => {
+    if (e.target === el.cmdPalette) closeCmdPalette();
+  });
+
+  window.addEventListener('keydown', e => {
+    const isK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
+    if (isK) {
+      e.preventDefault();
+      if (el.cmdPalette.classList.contains('hidden')) openCmdPalette();
+      else closeCmdPalette();
+      return;
+    }
+
+    if (el.cmdPalette.classList.contains('hidden')) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCmdPalette();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      cmdActiveIdx = (cmdActiveIdx + 1) % Math.max(1, cmdItems.length);
+      renderCmdList();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      cmdActiveIdx = (cmdActiveIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length);
+      renderCmdList();
+    } else if (e.key === 'Enter' && cmdItems[cmdActiveIdx]) {
+      e.preventDefault();
+      const target = cmdItems[cmdActiveIdx];
+      closeCmdPalette();
+      target.run();
+    }
+  });
+
+  // Первый рендер + восстановление из IndexedDB
+  syncPrivacyBtn();
+  syncTabsUi();
+  renderAll();
+  initStorage();
+})();
+</script>
+</body>
+</html>
